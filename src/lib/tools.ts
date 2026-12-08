@@ -1,0 +1,111 @@
+export type Category = "motion" | "grids" | "generative" | "typography";
+
+export const categories: { value: Category; label: string; swatch: string }[] = [
+  { value: "motion", label: "Motion", swatch: "var(--blue)" },
+  { value: "grids", label: "Grids", swatch: "var(--blue-soft)" },
+  { value: "generative", label: "Generative", swatch: "var(--pink)" },
+  { value: "typography", label: "Typography", swatch: "var(--navy)" },
+];
+
+export type ToolId = "lightrails" | "linerails" | "ascii" | "type" | "logo-grid" | "inflate";
+
+export type Tool = {
+  id: ToolId;
+  no: number;
+  name: string;
+  code: string; // lab code
+  href: string;
+  /** route built yet? */
+  live: boolean;
+  tag: string;
+  categories: Category[];
+  description: string;
+  exports: string[];
+  beta?: boolean;
+};
+
+export const tools: Tool[] = [
+  {
+    id: "lightrails",
+    no: 1,
+    name: "Lightrails",
+    code: "EXP—01",
+    href: "/lightrails",
+    live: true,
+    tag: "Motion",
+    categories: ["motion"],
+    description: "Moving light patterns. 40 modes, 20+ layouts, exports to video, GIF and 6K stills.",
+    exports: ["PNG", "MP4", "GIF"],
+  },
+  {
+    id: "linerails",
+    no: 2,
+    name: "Linerails",
+    code: "EXP—02",
+    href: "/linerails",
+    live: false,
+    tag: "Grids",
+    categories: ["grids", "motion"],
+    description: "Line and node systems — chips, globes, cymatics, wormholes and dipoles.",
+    exports: ["PNG", "MP4", "GIF"],
+  },
+  {
+    id: "ascii",
+    no: 3,
+    name: "ASCII",
+    code: "EXP—03",
+    href: "/ascii",
+    live: false,
+    tag: "Generative",
+    categories: ["generative"],
+    description: "Character rain and checkmate fields built from tuneable type cells.",
+    exports: ["PNG", "MP4"],
+  },
+  {
+    id: "type",
+    no: 4,
+    name: "MacBook Pro Type",
+    code: "EXP—04",
+    href: "/type",
+    live: false,
+    tag: "Typography",
+    categories: ["typography"],
+    description: "Construct an A–Z, 0–9 alphabet out of stripes of light, glyph by glyph.",
+    exports: ["Code"],
+  },
+  {
+    id: "logo-grid",
+    no: 5,
+    name: "Logo Grid Motion",
+    code: "EXP—05",
+    href: "/logo-grid",
+    live: false,
+    tag: "Grids",
+    categories: ["grids", "motion"],
+    description: "Animate construction guides, anchors and handles around your mark.",
+    exports: ["SVG"],
+  },
+  {
+    id: "inflate",
+    no: 6,
+    name: "Inflate",
+    code: "EXP—06",
+    href: "/inflate",
+    live: false,
+    tag: "Generative",
+    categories: ["generative"],
+    description: "Turn SVG, a letter or a sketch into a puffy 3D fabric object.",
+    exports: ["PNG", "GLB", "WebM"],
+    beta: true,
+  },
+];
+
+/** Seed usage (recent order + open count) — replaced by local data once the user opens tools. */
+export const seedUsage: Record<ToolId, { opens: number; last: number }> = {
+  lightrails: { opens: 412, last: 6 },
+  linerails: { opens: 188, last: 4 },
+  ascii: { opens: 96, last: 2 },
+  type: { opens: 231, last: 5 },
+  "logo-grid": { opens: 154, last: 3 },
+  inflate: { opens: 307, last: 1 },
+};

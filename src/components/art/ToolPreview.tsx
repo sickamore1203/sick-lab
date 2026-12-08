@@ -1,0 +1,243 @@
+"use client";
+
+import { useId, useMemo } from "react";
+import type { ToolId } from "@/lib/tools";
+import { r2, rng } from "@/lib/cn";
+import { LightrailsArt, defaultParams } from "./LightrailsArt";
+
+const W = 400;
+const H = 250;
+
+function useSvgId() {
+  return useId().replace(/[^a-zA-Z0-9_-]/g, "");
+}
+
+function Linerails() {
+  const lines = 22;
+  const chipX = 170;
+  const chipW = 60;
+  const chipY = 105;
+  const chipH = 40;
+  const paths = useMemo(() => {
+    const out: { d: string; nodes: [number, number][] }[] = [];
+    for (let i = 0; i < lines; i++) {
+      const y0 = (i + 0.5) * (H / lines);
+      const yc = chipY + ((i + 0.5) / lines) * chipH;
+      const d = `M0 ${r2(y0)}C${chipX - 80} ${r2(y0)} ${chipX - 50} ${r2(yc)} ${chipX} ${r2(yc)}H${chipX + chipW}C${chipX + chipW + 50} ${r2(yc)} ${chipX + chipW + 80} ${r2(y0)} ${W} ${r2(y0)}`;
+      out.push({
+        d,
+        nodes: [
+          [40 + (i % 3) * 10, y0],
+          [W - 40 - (i % 4) * 9, y0],
+        ],
+      });
+    }
+    return out;
+  }, []);
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" className="h-full w-full bg-blue-soft">
+      <g fill="none" stroke="#0B0B0C" strokeWidth="0.8">
+        {paths.map((p, i) => (
+          <path key={i} d={p.d} />
+        ))}
+      </g>
+      <g fill="#0B0B0C">
+        {paths.map((p, i) =>
+          p.nodes.map(([x, y], j) => <rect key={`${i}-${j}`} x={x - 1.5} y={y - 1.5} width="3" height="3" />),
+        )}
+      </g>
+      <rect x={chipX} y={chipY - 4} width={chipW} height={chipH + 8} fill="#2F4BFF" />
+      <g stroke="#B9CCFF" strokeWidth="0.6">
+        {Array.from({ length: 6 }, (_, i) => (
+          <line key={i} x1={chipX + 6 + i * 9.6} y1={chipY} x2={chipX + 6 + i * 9.6} y2={chipY + chipH} />
+        ))}
+      </g>
+    </svg>
+  );
+}
+
+function Ascii() {
+  const cols = 34;
+  const rows = 15;
+  const glyphs = "01#*+=-:.SICKLAB/\\<>";
+  const cells = useMemo(() => {
+    const r = rng(28);
+    const heads = Array.from({ length: cols }, () => Math.floor(r() * rows * 1.6));
+    const out: { x: number; y: number; ch: string; o: number }[] = [];
+    for (let c = 0; c < cols; c++) {
+      for (let row = 0; row < rows; row++) {
+        const dist = heads[c] - row;
+        const o = dist < 0 || dist > 9 ? 0.08 : dist === 0 ? 1 : 0.75 - dist * 0.07;
+        out.push({ x: c, y: row, ch: glyphs[Math.floor(r() * glyphs.length)], o: r2(o) });
+      }
+    }
+    return out;
+  }, []);
+  const cw = W / cols;
+  const ch = H / rows;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" className="h-full w-full bg-navy">
+      <g fontFamily="var(--font-geist-mono), monospace" fontSize="11" textAnchor="middle">
+        {cells.map((c, i) => (
+          <text
+            key={i}
+            x={r2(c.x * cw + cw / 2)}
+            y={r2(c.y * ch + ch * 0.75)}
+            fill={c.o === 1 ? "#FFFFFF" : "#B9CCFF"}
+            fillOpacity={c.o}
+          >
+            {c.ch}
+          </text>
+        ))}
+      </g>
+    </svg>
+  );
+}
+
+export function StripedGlyphs({ text, size = 170, stripes = 30, className }: { text: string; size?: number; stripes?: number; className?: string }) {
+  const id = useSvgId();
+  const gap = H / stripes;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" className={className ?? "h-full w-full bg-navy"}>
+      <defs>
+        <linearGradient id={`${id}-g`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#FFFFFF" />
+          <stop offset="0.55" stopColor="#B9CCFF" />
+          <stop offset="1" stopColor="#2F4BFF" />
+        </linearGradient>
+        <mask id={`${id}-m`}>
+          <text
+            x={W / 2}
+            y={H / 2 + size * 0.36}
+            textAnchor="middle"
+            fontFamily="var(--font-geist-sans), sans-serif"
+            fontWeight="700"
+            fontSize={size}
+            letterSpacing={-size * 0.04}
+            fill="#fff"
+          >
+            {text}
+          </text>
+        </mask>
+      </defs>
+      <g mask={`url(#${id}-m)`}>
+        {Array.from({ length: stripes }, (_, i) => (
+          <rect key={i} x="0" y={r2(i * gap)} width={W} height={r2(gap * 0.55)} fill={`url(#${id}-g)`} />
+        ))}
+      </g>
+    </svg>
+  );
+}
+
+function LogoGrid() {
+  const cx = 200;
+  const cy = 125;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" className="h-full w-full bg-surface">
+      <g fill="none" stroke="#2F4BFF" strokeWidth="0.75">
+        <circle cx={cx - 30} cy={cy} r="62" />
+        <circle cx={cx + 30} cy={cy} r="62" />
+        <circle cx={cx} cy={cy} r="96" strokeDasharray="3 3" />
+        <line x1="0" y1={cy} x2={W} y2={cy} />
+        <line x1={cx} y1="0" x2={cx} y2={H} />
+        <line x1={cx - 160} y1={cy - 160} x2={cx + 160} y2={cy + 160} strokeOpacity="0.5" />
+        <line x1={cx - 160} y1={cy + 160} x2={cx + 160} y2={cy - 160} strokeOpacity="0.5" />
+        <line x1="0" y1={cy - 62} x2={W} y2={cy - 62} strokeOpacity="0.4" />
+        <line x1="0" y1={cy + 62} x2={W} y2={cy + 62} strokeOpacity="0.4" />
+      </g>
+      {/* the mark */}
+      <path
+        d={`M${cx - 52} ${cy + 44}V${cy - 20}A44 44 0 0 1 ${cx + 36} ${cy - 20}V${cy + 44}H${cx + 8}V${cy - 14}A16 16 0 0 0 ${cx - 24} ${cy - 14}V${cy + 44}Z`}
+        fill="#0B0B0C"
+      />
+      {/* handles */}
+      <g stroke="#FF4A1C" strokeWidth="0.75">
+        <line x1={cx - 52} y1={cy - 20} x2={cx - 52} y2={cy - 64} />
+        <line x1={cx + 36} y1={cy - 20} x2={cx + 36} y2={cy - 64} />
+      </g>
+      <g fill="#F8F8F4" stroke="#2F4BFF" strokeWidth="1">
+        {[
+          [cx - 52, cy + 44],
+          [cx - 52, cy - 20],
+          [cx + 36, cy - 20],
+          [cx + 36, cy + 44],
+          [cx + 8, cy + 44],
+          [cx - 24, cy + 44],
+          [cx - 8, cy - 64],
+        ].map(([x, y], i) => (
+          <rect key={i} x={x - 3} y={y - 3} width="6" height="6" />
+        ))}
+      </g>
+      <g fill="#FF4A1C">
+        <rect x={cx - 54} y={cy - 66} width="4" height="4" />
+        <rect x={cx + 34} y={cy - 66} width="4" height="4" />
+      </g>
+    </svg>
+  );
+}
+
+export function InflateArt({ className }: { className?: string }) {
+  const id = useSvgId();
+  const cx = 200;
+  const cy = 128;
+  const r = 44;
+  const lobes = [
+    [cx, cy - r * 0.95],
+    [cx + r * 0.95, cy],
+    [cx, cy + r * 0.95],
+    [cx - r * 0.95, cy],
+  ];
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" className={className ?? "h-full w-full bg-pink"}>
+      <defs>
+        <radialGradient id={`${id}-l`} cx="0.38" cy="0.32" r="0.75">
+          <stop offset="0" stopColor="#FFFFFF" />
+          <stop offset="0.35" stopColor="#B9CCFF" />
+          <stop offset="0.8" stopColor="#2F4BFF" />
+          <stop offset="1" stopColor="#1A2A99" />
+        </radialGradient>
+        <pattern id={`${id}-tw`} width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+          <rect width="4" height="1.4" fill="#05051A" fillOpacity="0.12" />
+        </pattern>
+        <radialGradient id={`${id}-sh`} cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0" stopColor="#05051A" stopOpacity="0.25" />
+          <stop offset="1" stopColor="#05051A" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <ellipse cx={cx + 6} cy={cy + r * 2.15} rx={r * 2.2} ry={r * 0.35} fill={`url(#${id}-sh)`} />
+      <path d={`M${cx} ${cy + 20}C${cx + 6} ${cy + 60} ${cx + 22} ${cy + 80} ${cx + 30} ${cy + 96}`} stroke="#2F4BFF" strokeWidth="9" fill="none" strokeLinecap="round" />
+      {lobes.map(([x, y], i) => (
+        <g key={i}>
+          <circle cx={x} cy={y} r={r} fill={`url(#${id}-l)`} />
+          <circle cx={x} cy={y} r={r} fill={`url(#${id}-tw)`} />
+          <circle cx={x} cy={y} r={r * 0.62} fill="none" stroke="#FFFFFF" strokeOpacity="0.55" strokeWidth="0.8" strokeDasharray="2.5 2.5" />
+        </g>
+      ))}
+      <circle cx={cx} cy={cy} r={r * 0.42} fill={`url(#${id}-l)`} />
+    </svg>
+  );
+}
+
+export function ToolPreview({ id, animated = false }: { id: ToolId; animated?: boolean }) {
+  switch (id) {
+    case "lightrails":
+      return (
+        <LightrailsArt
+          params={{ ...defaultParams, flareSpan: 18, count: 44, glow: 30, grain: 10 }}
+          width={W}
+          height={H}
+          animated={animated}
+        />
+      );
+    case "linerails":
+      return <Linerails />;
+    case "ascii":
+      return <Ascii />;
+    case "type":
+      return <StripedGlyphs text="Aa" />;
+    case "logo-grid":
+      return <LogoGrid />;
+    case "inflate":
+      return <InflateArt />;
+  }
+}

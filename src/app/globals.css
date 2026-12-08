@@ -1,26 +1,311 @@
 @import "tailwindcss";
 
+/* ──────────────────────────────────────────────────────────────
+   SICK LAB — design tokens (LIGHT ONLY)
+   Source of truth: SICK_LAB_HANDOFF.md §3
+   ────────────────────────────────────────────────────────────── */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* surfaces */
+  --bg: #edede8;
+  --surface: #f8f8f4;
+  --subtle: #e4e4de;
+  --border: #d3d3cc;
+  --canvas-wrap: #e2e2dc;
+
+  /* text */
+  --ink: #0b0b0c;
+  --muted: #76767a;
+  --on-ink: #f8f8f4;
+
+  /* brand / art */
+  --accent: #ff4a1c;
+  --blue: #2f4bff;
+  --blue-soft: #b9ccff;
+  --navy: #05051a;
+  --pink: #f4c4e8;
+
+  /* grid & pattern */
+  --grid: rgb(11 11 12 / 0.055);
+  --grid-strong: rgb(11 11 12 / 0.12);
+  --grid-minor: rgb(11 11 12 / 0.025);
+
+  /* flow diagram */
+  --flow-screen: #e3e7ff;
+  --flow-action: #f8f8f4;
+  --flow-decision: #f3eeda;
+  --flow-outcome: #e1f1e6;
+
+  --radius: 0px; /* KHÔNG bo góc */
+  --hairline: 1px solid var(--border);
+
+  color-scheme: light;
+}
+
+@theme {
+  /* Strict palette: only Sick Lab tokens exist as utilities. */
+  --color-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+  --text-shadow-*: initial;
+
+  --tracking-label: 0.04em;
+  --tracking-title: -0.02em;
+  --tracking-display: -0.04em;
+
+  --text-label: 10px;
+  --text-label--line-height: 12px;
+  --text-label-lg: 11px;
+  --text-label-lg--line-height: 14px;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-line: var(--border);
+  --color-canvas-wrap: var(--canvas-wrap);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-on-ink: var(--on-ink);
+  --color-accent: var(--accent);
+  --color-blue: var(--blue);
+  --color-blue-soft: var(--blue-soft);
+  --color-navy: var(--navy);
+  --color-pink: var(--pink);
+  --color-grid: var(--grid);
+  --color-grid-strong: var(--grid-strong);
+  --color-flow-screen: var(--flow-screen);
+  --color-flow-action: var(--flow-action);
+  --color-flow-decision: var(--flow-decision);
+  --color-flow-outcome: var(--flow-outcome);
+  --color-white: #ffffff;
+  --color-black: #000000;
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  /* No radius, no shadow — anywhere in UI. Artwork lives in SVG/canvas. */
+  *,
+  ::before,
+  ::after {
+    border-radius: 0;
+    box-shadow: none;
+    border-color: var(--border);
+  }
+
+  html,
+  body {
+    height: 100%;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background: var(--accent);
+    color: var(--on-ink);
+  }
+
+  :focus-visible {
+    outline: 1px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  /* hatch scrollbar */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+    border-left: var(--hairline);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: repeating-linear-gradient(45deg, var(--grid-strong) 0 1px, transparent 1px 6px), var(--subtle);
+    border: var(--hairline);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* ──────────────────────────────────────────────────────────────
+   Typography utilities
+   ────────────────────────────────────────────────────────────── */
+@utility mono-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+@utility mono-label-lg {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 14px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+@utility text-display {
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  line-height: 0.95;
+}
+@utility text-title {
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+/* ──────────────────────────────────────────────────────────────
+   Lab patterns (§4)
+   ────────────────────────────────────────────────────────────── */
+
+/* 1. page grid: major 200 / cell 40 */
+@utility bg-grid {
+  background-image:
+    linear-gradient(var(--grid-strong) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-strong) 1px, transparent 1px),
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size:
+    200px 200px,
+    200px 200px,
+    40px 40px,
+    40px 40px;
+  background-position: -1px -1px;
+}
+/* optional minor 8px layer */
+@utility bg-grid-fine {
+  background-image:
+    linear-gradient(var(--grid-strong) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-strong) 1px, transparent 1px),
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px),
+    linear-gradient(var(--grid-minor) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-minor) 1px, transparent 1px);
+  background-size:
+    200px 200px,
+    200px 200px,
+    40px 40px,
+    40px 40px,
+    8px 8px,
+    8px 8px;
+  background-position: -1px -1px;
+}
+
+/* 2. dot grid */
+@utility bg-dots {
+  background-image: radial-gradient(var(--grid-strong) 1px, transparent 1px);
+  background-size: 16px 16px;
+  background-position: -8px -8px;
+}
+
+/* 3. hatch 45° */
+@utility bg-hatch {
+  background-image: repeating-linear-gradient(45deg, var(--grid-strong) 0 1px, transparent 1px 6px);
+}
+
+/* 4. crosshair "+" at four corners, 9×9, offset 4px outside */
+@utility crosshair {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -5px;
+    pointer-events: none;
+    z-index: 1;
+    --c: var(--crosshair-color, var(--ink));
+    background-image:
+      linear-gradient(var(--c), var(--c)), linear-gradient(var(--c), var(--c)),
+      linear-gradient(var(--c), var(--c)), linear-gradient(var(--c), var(--c)),
+      linear-gradient(var(--c), var(--c)), linear-gradient(var(--c), var(--c)),
+      linear-gradient(var(--c), var(--c)), linear-gradient(var(--c), var(--c));
+    background-repeat: no-repeat;
+    background-size:
+      9px 1px, 9px 1px, 9px 1px, 9px 1px,
+      1px 9px, 1px 9px, 1px 9px, 1px 9px;
+    background-position:
+      0 4px, 100% 4px, 0 calc(100% - 4px), 100% calc(100% - 4px),
+      4px 0, calc(100% - 4px) 0, 4px 100%, calc(100% - 4px) 100%;
+  }
+}
+@utility crosshair-muted {
+  --crosshair-color: var(--muted);
+}
+
+/* 5. rulers: tick each 10px, long tick each 50px, major each 100px */
+@utility ruler-x {
+  background-image:
+    linear-gradient(90deg, var(--muted) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-strong) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-strong) 1px, transparent 1px);
+  background-size:
+    100px 100%,
+    50px 9px,
+    10px 4px;
+  background-position:
+    0 0,
+    0 100%,
+    0 100%;
+  background-repeat: repeat-x;
+}
+@utility ruler-y {
+  background-image:
+    linear-gradient(var(--muted) 1px, transparent 1px),
+    linear-gradient(var(--grid-strong) 1px, transparent 1px),
+    linear-gradient(var(--grid-strong) 1px, transparent 1px);
+  background-size:
+    100% 100px,
+    9px 50px,
+    4px 10px;
+  background-position:
+    0 0,
+    100% 0,
+    100% 0;
+  background-repeat: repeat-y;
+}
+
+/* ──────────────────────────────────────────────────────────────
+   Motion
+   ────────────────────────────────────────────────────────────── */
+@keyframes rail-run {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+@keyframes blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+@utility animate-blink {
+  animation: blink 1.2s steps(1, end) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail-pulse {
+    animation-play-state: paused !important;
+  }
 }
