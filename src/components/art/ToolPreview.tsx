@@ -218,6 +218,69 @@ export function InflateArt({ className }: { className?: string }) {
   );
 }
 
+function Dim({ x, y, children }: { x: number; y: number; children: string }) {
+  return (
+    <text x={x} y={y} fontFamily="var(--font-geist-mono)" fontSize="6.5" letterSpacing="0.6" fill="#76767A">
+      {children}
+    </text>
+  );
+}
+
+/** One message, four ad sizes. */
+export function AdBannerArt({ className }: { className?: string }) {
+  const code = ["export default async function", "  const posts = await db.list()", "  return <Feed posts={posts} />", "}"];
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" className={className ?? "h-full w-full bg-[#ECECE6]"}>
+      {/* landscape feed 1200×628 */}
+      <rect x="22" y="30" width="206" height="108" fill="#05051A" />
+      <rect x="34" y="44" width="34" height="3" fill="#FF4A1C" />
+      <text x="34" y="66" fontFamily="var(--font-geist-sans)" fontWeight="700" fontSize="14" letterSpacing="-0.5" fill="#F8F8F4">Server</text>
+      <text x="34" y="81" fontFamily="var(--font-geist-sans)" fontWeight="700" fontSize="14" letterSpacing="-0.5" fill="#F8F8F4">Components</text>
+      <rect x="34" y="90" width="66" height="3" fill="#F8F8F4" fillOpacity="0.45" />
+      <rect x="34" y="112" width="42" height="13" fill="#FF4A1C" />
+      <rect x="40" y="117.5" width="30" height="2" fill="#FFFFFF" />
+      <g transform="translate(124 46)">
+        <rect width="92" height="76" fill="#0B0B14" stroke="#F8F8F4" strokeOpacity="0.18" />
+        <rect width="92" height="10" fill="#F8F8F4" fillOpacity="0.06" />
+        {["#FF5F57", "#FEBC2E", "#28C840"].map((c, i) => (
+          <circle key={c} cx={6 + i * 5} cy="5" r="1.5" fill={c} />
+        ))}
+        {code.map((l, i) => (
+          <text key={i} x="5" y={22 + i * 9} fontFamily="var(--font-geist-mono)" fontSize="4.4" fill={i === 0 ? "#FF4A1C" : "#E8E8EC"}>
+            {l}
+          </text>
+        ))}
+      </g>
+      <Dim x={22} y={148}>1200×628</Dim>
+      {/* square 1080×1080 */}
+      <rect x="242" y="30" width="78" height="78" fill="#F8F8F4" stroke="#0B0B0C" strokeOpacity="0.15" />
+      <text x="250" y="62" fontFamily="var(--font-geist-sans)" fontWeight="700" fontSize="22" letterSpacing="-1" fill="#FF4A1C">TS</text>
+      <rect x="250" y="76" width="54" height="4" fill="#0B0B0C" />
+      <rect x="250" y="84" width="38" height="4" fill="#0B0B0C" />
+      <rect x="250" y="95" width="24" height="5" fill="#0B0B0C" />
+      <Dim x={242} y={118}>1080²</Dim>
+      {/* story 1080×1920 */}
+      <rect x="334" y="30" width="48" height="86" fill="#2F4BFF" />
+      <rect x="334" y="30" width="48" height="36" fill="#05051A" fillOpacity="0.25" />
+      <text x="340" y="56" fontFamily="var(--font-geist-sans)" fontWeight="700" fontSize="10" fill="#B9CCFF">K8s</text>
+      <rect x="340" y="76" width="34" height="3" fill="#FFFFFF" />
+      <rect x="340" y="82" width="26" height="3" fill="#FFFFFF" />
+      <rect x="340" y="100" width="22" height="8" fill="#B9CCFF" />
+      <Dim x={334} y={126}>9:16</Dim>
+      {/* leaderboard 728×90 */}
+      <rect x="22" y="168" width="360" height="45" fill="#121212" />
+      <rect x="22" y="168" width="52" height="45" fill="#FFC400" fillOpacity="0.85" />
+      <text x="30" y="197" fontFamily="var(--font-geist-sans)" fontWeight="700" fontSize="15" fill="#121212">RS</text>
+      <text x="86" y="187" fontFamily="var(--font-geist-sans)" fontWeight="700" fontSize="10" letterSpacing="-0.3" fill="#FAFAFA">Memory safety without a GC</text>
+      <rect x="86" y="194" width="110" height="2.5" fill="#FAFAFA" fillOpacity="0.45" />
+      <rect x="318" y="182" width="52" height="17" fill="#FFC400" />
+      <rect x="326" y="189.5" width="36" height="2" fill="#121212" />
+      <Dim x={22} y={225}>728×90 · leaderboard</Dim>
+      <Dim x={330} y={225}>+40 sizes</Dim>
+    </svg>
+  );
+}
+
 export function ToolPreview({ id, animated = false }: { id: ToolId; animated?: boolean }) {
   switch (id) {
     case "lightrails":
@@ -239,5 +302,7 @@ export function ToolPreview({ id, animated = false }: { id: ToolId; animated?: b
       return <LogoGrid />;
     case "inflate":
       return <InflateArt />;
+    case "ad-banner":
+      return <AdBannerArt />;
   }
 }

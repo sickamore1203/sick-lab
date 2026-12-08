@@ -168,8 +168,8 @@ export function Dashboard() {
             </div>
             <ul className="flex flex-col">
               {[
-                ["12.08", "All six instruments online"],
-                ["12.08", "Export: PNG · MP4 · GIF · ZIP"],
+                ["12.08", "Ad Banner Creator joins the lab"],
+                ["12.08", "Seven instruments online"],
                 ["12.08", "Source: SVG · CSS · GLB"],
               ].map(([d, t], i) => (
                 <li key={i} className="flex items-baseline gap-3 border-b border-line px-3 py-2 last:border-b-0">
@@ -181,7 +181,7 @@ export function Dashboard() {
           </div>
           <div className="flex items-center justify-between border-t border-line px-4 py-2.5">
             <Meta>Build 2026.12</Meta>
-            <Meta>06 Tools</Meta>
+            <Meta>{pad(tools.length)} Tools</Meta>
           </div>
         </aside>
 
@@ -227,7 +227,7 @@ export function Dashboard() {
                   </div>
                   <h1 className="text-display mt-4 text-[56px]">Explore tools</h1>
                   <p className="mt-4 max-w-[460px] text-[14px] text-muted">
-                    Six instruments for light, line, type and form. Pick one, tune every parameter, export the
+                    Seven instruments for light, line, type, form and layout. Pick one, tune every parameter, export the
                     result.
                   </p>
                 </div>
@@ -344,7 +344,7 @@ export function Dashboard() {
       </div>
 
       <StatusBar
-        items={[<span key="t">06 Tools</span>, <span key="v">View {view}</span>, <span key="s">Sort {sort}</span>]}
+        items={[<span key="t">{pad(tools.length)} Tools</span>, <span key="v">View {view}</span>, <span key="s">Sort {sort}</span>]}
         right={[
           <span key="k" className="flex items-center gap-1.5">
             <Kbd>Ctrl K</Kbd> Search

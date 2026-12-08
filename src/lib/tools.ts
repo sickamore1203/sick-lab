@@ -1,13 +1,14 @@
-export type Category = "motion" | "grids" | "generative" | "typography";
+export type Category = "motion" | "grids" | "generative" | "typography" | "layout";
 
 export const categories: { value: Category; label: string; swatch: string }[] = [
   { value: "motion", label: "Motion", swatch: "var(--blue)" },
   { value: "grids", label: "Grids", swatch: "var(--blue-soft)" },
   { value: "generative", label: "Generative", swatch: "var(--pink)" },
   { value: "typography", label: "Typography", swatch: "var(--navy)" },
+  { value: "layout", label: "Layout", swatch: "var(--ink)" },
 ];
 
-export type ToolId = "lightrails" | "linerails" | "ascii" | "type" | "logo-grid" | "inflate";
+export type ToolId = "lightrails" | "linerails" | "ascii" | "type" | "logo-grid" | "inflate" | "ad-banner";
 
 export type Tool = {
   id: ToolId;
@@ -98,6 +99,19 @@ export const tools: Tool[] = [
     exports: ["PNG", "GLB", "MP4"],
     beta: true,
   },
+  {
+    id: "ad-banner",
+    no: 7,
+    name: "Ad Banner Creator",
+    code: "EXP—07",
+    href: "/ad-banner",
+    live: true,
+    tag: "Layout",
+    categories: ["layout", "typography"],
+    description: "One message, every ad size. Responsive layouts for 40+ platform formats, exported as a ZIP size kit.",
+    exports: ["PNG", "JPG", "ZIP"],
+    beta: true,
+  },
 ];
 
 /** Seed usage (recent order + open count) — replaced by local data once the user opens tools. */
@@ -108,4 +122,5 @@ export const seedUsage: Record<ToolId, { opens: number; last: number }> = {
   type: { opens: 231, last: 5 },
   "logo-grid": { opens: 154, last: 3 },
   inflate: { opens: 307, last: 1 },
+  "ad-banner": { opens: 64, last: 7 },
 };
