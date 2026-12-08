@@ -394,7 +394,7 @@ export function Styleguide() {
             <Icon name="chevron-right" className="text-muted" />
             <FlowNode type="action" kind="Action" title="Customise" subtitle="Templates, sliders, timing" />
             <Icon name="chevron-right" className="text-muted" />
-            <FlowNode type="decision" kind="Decision" title="Signed in?" subtitle="Yes / No" />
+            <FlowNode type="decision" kind="Decision" title="Which format?" subtitle="Image / Video / GIF / SVG / GLB" />
             <Icon name="chevron-right" className="text-muted" />
             <FlowNode type="outcome" kind="Outcome" title="Download file" subtitle="4K · no mark · no limit" />
           </div>

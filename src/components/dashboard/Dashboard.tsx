@@ -168,9 +168,9 @@ export function Dashboard() {
             </div>
             <ul className="flex flex-col">
               {[
-                ["12.08", "Lightrails studio online"],
-                ["12.08", "Design system v0.1"],
-                ["12.08", "Export: PNG · MP4 · GIF"],
+                ["12.08", "All six instruments online"],
+                ["12.08", "Export: PNG · MP4 · GIF · ZIP"],
+                ["12.08", "Source: SVG · CSS · GLB"],
               ].map(([d, t], i) => (
                 <li key={i} className="flex items-baseline gap-3 border-b border-line px-3 py-2 last:border-b-0">
                   <span className="font-mono text-[10px] tracking-label text-muted">{d}</span>
@@ -235,7 +235,7 @@ export function Dashboard() {
                   {[
                     ["Tools", pad(tools.length)],
                     ["Live", pad(tools.filter((t) => t.live).length)],
-                    ["In build", pad(tools.filter((t) => !t.live).length)],
+                    ["Exports", pad(new Set(tools.flatMap((t) => t.exports)).size)],
                   ].map(([k, v], i) => (
                     <div key={k} className={cn("flex w-[104px] flex-col gap-3 px-3 py-2.5", i > 0 && "border-l border-line")}>
                       <dt className="mono-label">{k}</dt>

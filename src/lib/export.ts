@@ -87,14 +87,14 @@ export async function renderVideo(
   const total = Math.max(1, Math.round(o.fps * o.duration));
   const start = o.start ?? 0;
   const mb = await import("mediabunny");
-  const codec = await mb.getFirstEncodableVideoCodec(o.format === "mp4" ? ["avc", "hevc", "av1"] : ["vp9", "vp8", "av1"], { width: w, height: h, bitrate: o.bitrate });
+  const codec = await mb.getFirstEncodableVideoCodec(o.format === "mp4" ? ["avc", "hevc", "av1"] : ["vp9", "vp8", "av1"], { width: w, height: h, bitrate: Math.round(o.bitrate) });
 
   if (codec) {
     const output = new mb.Output({
       format: o.format === "mp4" ? new mb.Mp4OutputFormat({ fastStart: "in-memory" }) : new mb.WebMOutputFormat(),
       target: new mb.BufferTarget(),
     });
-    const source = new mb.CanvasSource(canvas, { codec, bitrate: o.bitrate, keyFrameInterval: 2 });
+    const source = new mb.CanvasSource(canvas, { codec, bitrate: Math.round(o.bitrate), keyFrameInterval: 2 });
     output.addVideoTrack(source, { frameRate: o.fps });
     await output.start();
     for (let i = 0; i < total; i++) {
@@ -117,7 +117,7 @@ export async function renderVideo(
   const mime = o.format === "mp4" ? "video/mp4" : "video/webm";
   if (typeof MediaRecorder === "undefined" || !MediaRecorder.isTypeSupported(mime)) throw new Error(`${o.format.toUpperCase()} is not supported in this browser`);
   const stream = canvas.captureStream(o.fps);
-  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: o.bitrate });
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: Math.round(o.bitrate) });
   const chunks: Blob[] = [];
   rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
   const done = new Promise<void>((r) => (rec.onstop = () => r()));

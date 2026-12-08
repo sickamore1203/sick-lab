@@ -135,7 +135,7 @@ export function ExportDialog({ open, onClose, tool, base, draw, hasOverlay = fal
   const videoDims = sized(base, Number(vidSize));
   const seqDims = sized(base, Number(seqSize));
   const gifDims = { w: Number(gifW), h: Math.round((Number(gifW) * base.h) / base.w / 2) * 2 };
-  const bitrate = { draft: 4e6, high: 12e6, max: 30e6 }[quality] * (Number(vidSize) / 1080) ** 1.4;
+  const bitrate = Math.round({ draft: 4e6, high: 12e6, max: 30e6 }[quality] * (Number(vidSize) / 1080) ** 1.4);
 
   const summary: Record<ExportTab, string> = {
     image: `${imageDims.w} × ${imageDims.h} · ${imgFormat.toUpperCase()}`,

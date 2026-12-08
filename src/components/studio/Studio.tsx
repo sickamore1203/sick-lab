@@ -269,7 +269,7 @@ export function Studio() {
               </Section>
 
               <div className="flex items-center justify-between px-4 py-3">
-                <Meta>Layouts 20+ · 09 shown</Meta>
+                <Meta>Layouts 09</Meta>
                 <Meta>§A.3</Meta>
               </div>
             </div>
@@ -427,7 +427,7 @@ export function Studio() {
                   options={railModes.map((m) => ({ value: m.value, label: m.label }))}
                   footer={
                     <div className="mt-1 border-t border-line px-2.5 pt-2 pb-1.5">
-                      <span className="mono-label">+ 36 modes in build</span>
+                      <span className="mono-label">04 modes · canvas renderer</span>
                     </div>
                   }
                 />

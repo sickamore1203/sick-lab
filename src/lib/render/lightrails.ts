@@ -125,6 +125,17 @@ function mixHex(a: string, b: string, t: number) {
 
 const ease = (e: RailParams["easing"], x: number) => (e === "linear" ? x : e === "ease" ? x * x * (3 - 2 * x) : Math.floor(x * 12) / 12);
 
+const layers: HTMLCanvasElement[] = [];
+function layer(i: number, w: number, h: number) {
+  if (!layers[i]) layers[i] = document.createElement("canvas");
+  const c = layers[i];
+  if (c.width !== w || c.height !== h) {
+    c.width = w;
+    c.height = h;
+  }
+  return c;
+}
+
 let geoCache: { key: string; value: ReturnType<typeof railGeometry> } | null = null;
 
 /** Paint Lightrails at time t into a w×h canvas. Geometry lives in a 400-wide logical space. */
@@ -137,36 +148,43 @@ export function drawLightrails(ctx: CanvasRenderingContext2D, p: RailParams, w: 
   if (!geoCache || geoCache.key !== key) geoCache = { key, value: railGeometry(p, W, H) };
   const { rails, cx, cy } = geoCache.value;
 
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = theme.bg;
-  ctx.fillRect(0, 0, w, h);
-  ctx.scale(k, k);
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
+  // two layers keep blur to ≤2 filtered blits per frame (filters per-stroke are very slow)
+  const art = layer(0, w, h);
+  const glow = layer(1, w, h);
+  const a = art.getContext("2d")!;
+  const gctx = glow.getContext("2d")!;
+  for (const c of [a, gctx]) {
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, w, h);
+    c.scale(k, k);
+    c.lineCap = "round";
+    c.lineJoin = "round";
+  }
 
   const R = Math.hypot(W, H);
-  const trail = ctx.createRadialGradient(cx, cy, 0, cx, cy, R);
+  const trail = a.createRadialGradient(cx, cy, 0, cx, cy, R);
   trail.addColorStop(0, theme.line + "00");
   trail.addColorStop(0.25, theme.line + "99");
   trail.addColorStop(1, theme.line);
   const core = mixHex(theme.line, theme.core, p.coreHeat / 100);
-  const pulse = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 0.9);
-  pulse.addColorStop(0, "rgba(255,255,255,0)");
-  pulse.addColorStop(0.18, core);
-  pulse.addColorStop(1, theme.core);
+  const pulseFor = (c: CanvasRenderingContext2D) => {
+    const g = c.createRadialGradient(cx, cy, 0, cx, cy, R * 0.9);
+    g.addColorStop(0, "rgba(255,255,255,0)");
+    g.addColorStop(0.18, core);
+    g.addColorStop(1, theme.core);
+    return g;
+  };
 
   const edge = (t: number) => 1 + Math.max(0, (Math.abs(t) - 0.82) / 0.18) * (p.outerEdge / 100) * 2.2;
-  if (p.blur > 0) ctx.filter = `blur(${((p.blur / 100) * 4 * k).toFixed(2)}px)`;
 
   // trails
-  ctx.globalAlpha = p.lifetime / 100;
-  ctx.strokeStyle = trail;
+  a.globalAlpha = p.lifetime / 100;
+  a.strokeStyle = trail;
   for (const r of rails) {
-    ctx.lineWidth = p.strokeWidth * 0.6 * edge(r.t);
-    ctx.beginPath();
-    r.pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-    ctx.stroke();
+    a.lineWidth = p.strokeWidth * 0.6 * edge(r.t);
+    a.beginPath();
+    r.pts.forEach(([x, y], i) => (i ? a.lineTo(x, y) : a.moveTo(x, y)));
+    a.stroke();
   }
 
   // pulses
@@ -174,42 +192,54 @@ export function drawLightrails(ctx: CanvasRenderingContext2D, p: RailParams, w: 
   const pulses = Math.max(1, Math.round(p.spread));
   const seg = 1 / pulses;
   const dash = Math.min(seg * 0.95, Math.max(0.005, (p.stretch / 100) * seg * 2));
-  const paintPulses = (width: (r: Rail) => number) => {
+  const paintPulses = (c: CanvasRenderingContext2D, width: (r: Rail) => number) => {
     for (const r of rails) {
-      ctx.lineWidth = width(r);
+      c.lineWidth = width(r);
       const phase = ease(p.easing, (((time / duration + rand[r.seed % 512] * (p.jitter / 100)) % 1) + 1) % 1);
       for (let q = 0; q < pulses; q++) {
-        let s = (phase + q * seg) % 1;
-        let e = s + dash;
+        let s0 = (phase + q * seg) % 1;
+        let e = s0 + dash;
         if (e > 1) {
-          strokeRange(ctx, r, 0, (e - 1) * r.len);
+          strokeRange(c, r, 0, (e - 1) * r.len);
           e = 1;
         }
-        if (s < 0) s = 0;
-        strokeRange(ctx, r, s * r.len, e * r.len);
+        if (s0 < 0) s0 = 0;
+        strokeRange(c, r, s0 * r.len, e * r.len);
       }
     }
   };
-  ctx.strokeStyle = pulse;
+  a.globalAlpha = 1;
+  a.strokeStyle = pulseFor(a);
+  paintPulses(a, (r) => p.strokeWidth * edge(r.t));
   if (p.glow > 0) {
-    const prev = ctx.filter;
-    ctx.filter = `blur(${((1 + (p.glow / 100) * 6) * k).toFixed(2)}px)`;
-    ctx.globalAlpha = 0.35 + (p.glow / 100) * 0.65;
-    paintPulses((r) => p.strokeWidth * 3 * edge(r.t));
-    ctx.filter = prev;
+    gctx.strokeStyle = pulseFor(gctx);
+    paintPulses(gctx, (r) => p.strokeWidth * 3 * edge(r.t));
   }
-  ctx.globalAlpha = 1;
-  paintPulses((r) => p.strokeWidth * edge(r.t));
 
   if (p.centreSeam) {
-    ctx.globalAlpha = 0.55;
-    ctx.strokeStyle = theme.core;
-    ctx.lineWidth = Math.max(0.6, p.strokeWidth * 0.8);
-    ctx.beginPath();
-    ctx.moveTo(cx, p.mode === "perspective-fan" ? cy : 0);
-    ctx.lineTo(cx, H);
-    ctx.stroke();
+    a.globalAlpha = 0.55;
+    a.strokeStyle = theme.core;
+    a.lineWidth = Math.max(0.6, p.strokeWidth * 0.8);
+    a.beginPath();
+    a.moveTo(cx, p.mode === "perspective-fan" ? cy : 0);
+    a.lineTo(cx, H);
+    a.stroke();
+    a.globalAlpha = 1;
   }
+
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = theme.bg;
+  ctx.fillRect(0, 0, w, h);
+  if (p.glow > 0) {
+    ctx.filter = `blur(${((1 + (p.glow / 100) * 6) * k).toFixed(2)}px)`;
+    ctx.globalAlpha = 0.35 + (p.glow / 100) * 0.65;
+    ctx.drawImage(glow, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.filter = "none";
+  }
+  if (p.blur > 0) ctx.filter = `blur(${((p.blur / 100) * 4 * k).toFixed(2)}px)`;
+  ctx.drawImage(art, 0, 0);
   ctx.restore();
   drawGrain(ctx, w, h, (p.grain / 100) * 0.35);
 }

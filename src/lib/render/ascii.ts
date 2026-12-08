@@ -64,6 +64,7 @@ function hash(a: number, b: number, c = 0) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
+let glowLayer: HTMLCanvasElement | null = null;
 let imgCache: { key: string; data: Float32Array } | null = null;
 export type AsciiSource = { el: HTMLImageElement | HTMLCanvasElement; id: string };
 
@@ -197,11 +198,26 @@ export function drawAscii(ctx: CanvasRenderingContext2D, p: AsciiParams, w: numb
 
   if (heads.length) {
     if (p.glow > 0) {
-      ctx.shadowColor = pal.head;
-      ctx.shadowBlur = (p.glow / 100) * cw * 1.2;
+      // one blurred blit instead of per-glyph shadows
+      if (!glowLayer) glowLayer = document.createElement("canvas");
+      if (glowLayer.width !== w || glowLayer.height !== h) {
+        glowLayer.width = w;
+        glowLayer.height = h;
+      }
+      const g = glowLayer.getContext("2d")!;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, w, h);
+      g.font = ctx.font;
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillStyle = pal.head;
+      for (const [c, r, ch2] of heads) g.fillText(ch2, c * cw + cw / 2, r * ch + ch / 2);
+      ctx.globalAlpha = 0.5 + (p.glow / 100) * 0.5;
+      ctx.filter = `blur(${((p.glow / 100) * cw * 0.6).toFixed(1)}px)`;
+      ctx.drawImage(glowLayer, 0, 0);
+      ctx.filter = "none";
     }
     for (const [c, r, g] of heads) put(g, c, r, pal.head, 1);
-    ctx.shadowBlur = 0;
   }
   ctx.restore();
   drawGrain(ctx, w, h, (p.grain / 100) * 0.35);
