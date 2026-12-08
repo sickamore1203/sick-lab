@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { cn, pad } from "@/lib/cn";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
@@ -18,6 +18,11 @@ import {
 } from "@/components/art/LightrailsArt";
 import { CardOverlay, TemplateThumb, templateLabel, templates, type TemplateId } from "./templates";
 import { useHistory } from "./useHistory";
+import { ArtCanvas } from "./ArtCanvas";
+import { ExportDialog } from "./ExportDialog";
+import { drawLightrails } from "@/lib/render/lightrails";
+import { drawCardOverlay } from "@/lib/render/overlay";
+import type { DrawFn } from "@/lib/export";
 
 type Card = { template: TemplateId; title: string };
 type Doc = { params: RailParams; cards: Card[] };
@@ -57,6 +62,7 @@ export function Studio() {
   const [allCards, setAllCards] = useState(false);
   const [presets, setPresets] = useState<Preset[]>([]);
   const [coords, setCoords] = useState<{ x: number; y: number } | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const p = doc.params;
   const theme = themeById(p.theme);
@@ -104,6 +110,16 @@ export function Studio() {
 
   const modeLabel = railModes.find((m) => m.value === p.mode)?.label ?? p.mode;
 
+  const drawLive = useCallback<DrawFn>((ctx, w, h, t) => drawLightrails(ctx, p, w, h, t), [p]);
+  const drawExport = useMemo<DrawFn>(
+    () => (ctx, w, h, t, o) => {
+      drawLightrails(ctx, p, w, h, t);
+      if (o.overlay) drawCardOverlay(ctx, { template: card.template, title: card.title, color: theme.text, w, h, index: active, total: doc.cards.length });
+    },
+    [p, card.template, card.title, theme.text, active, doc.cards.length],
+  );
+  const loopLen = Math.max(0.3, p.period / Math.max(0.05, p.speed / 100));
+
   return (
     <div className="flex h-full min-w-[1100px] flex-col bg-bg">
       {/* ───────── Header ───────── */}
@@ -132,7 +148,7 @@ export function Studio() {
         <Button variant="ghost" icon="map">
           Roadmap
         </Button>
-        <Button variant="primary" icon="download" title="Export dialog — screen 03, next step">
+        <Button variant="primary" icon="download" onClick={() => setExporting(true)}>
           Export
         </Button>
       </header>
@@ -295,7 +311,7 @@ export function Studio() {
                     onMouseLeave={() => setCoords(null)}
                   >
                     <div className="absolute inset-0 overflow-hidden">
-                      <LightrailsArt params={p} animated={playing} title={`${modeLabel} — card ${active + 1}`} />
+                      <ArtCanvas draw={drawLive} playing={playing} label={`${modeLabel} — card ${active + 1}`} />
                       <CardOverlay
                         template={card.template}
                         title={card.title}
@@ -487,6 +503,8 @@ export function Studio() {
           </aside>
         )}
       </div>
+
+      <ExportDialog open={exporting} onClose={() => setExporting(false)} tool={{ name: "Lightrails", code: "EXP—01" }} base={{ w: OUT_W, h: OUT_H }} draw={drawExport} hasOverlay loop={loopLen} defaultName={`lightrails-card-${pad(active + 1)}`} />
 
       <StatusBar
         state={playing ? "Running" : "Paused"}

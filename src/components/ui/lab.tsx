@@ -29,14 +29,16 @@ export function StatusBar({
   items,
   right,
   state = "READY",
+  code = "EXP—01",
 }: {
+  code?: string;
   items: ReactNode[];
   right?: ReactNode[];
   state?: string;
 }) {
   return (
     <footer className="flex h-6 shrink-0 items-center gap-3 border-t border-line bg-surface px-3 font-mono text-[10px] tracking-label text-muted uppercase">
-      <span className="text-ink">SICK LAB / EXP—01</span>
+      <span className="text-ink">SICK LAB / {code}</span>
       <span className="flex items-center gap-1.5">
         <Pip blink />
         <span className="text-ink">{state}</span>
