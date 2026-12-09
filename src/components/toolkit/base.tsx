@@ -28,7 +28,8 @@ export function Board({ brand, tone, w, h, children, style, theme }: { brand: Br
           width: w,
           height: h,
           overflow: "hidden",
-          background: t.bg,
+          backgroundColor: t.bg,
+          backgroundImage: t.bgImage,
           color: t.fg,
           fontFamily: stack(brand.fonts.body),
           fontWeight: weight(brand.fonts.body, 400),
@@ -166,6 +167,9 @@ export function Eyebrow({ text, size, style }: { text: string; size: number; sty
 export function Picture({ style }: { style: CSSProperties }) {
   const { brand, t } = usePage();
   if (!brand.image) return null;
+  // a cut-out (a 3D object, an illustration) is shown whole and unframed; a photo fills its panel
+  if (brand.imageCutout)
+    return <div aria-hidden data-cutout="" style={{ ...style, backgroundImage: `url(${brand.image})`, backgroundSize: "contain", backgroundPosition: "center", backgroundRepeat: "no-repeat", backgroundOrigin: "content-box", boxSizing: "border-box", padding: "4%", backgroundColor: "transparent", borderRadius: 0 }} />;
   return <div aria-hidden style={{ backgroundImage: `url(${brand.image})`, backgroundSize: "cover", backgroundPosition: "center", backgroundColor: t.surface, borderRadius: brand.radius, ...style }} />;
 }
 
@@ -173,6 +177,9 @@ export function Picture({ style }: { style: CSSProperties }) {
 export function Shape({ style, variant = 0 }: { style: CSSProperties; variant?: number }) {
   const { brand, t } = usePage();
   const c = brand.colors;
+  // the brand's own graphic element (a cut-out from its book) beats generic circles; cropped by the page edge like a key visual
+  if (brand.image && brand.imageCutout)
+    return <div aria-hidden data-cutout="" style={{ ...style, backgroundImage: `url(${brand.image})`, backgroundSize: "contain", backgroundPosition: "center", backgroundRepeat: "no-repeat", backgroundColor: "transparent", borderRadius: 0, opacity: Math.max(0.9, Number(style.opacity ?? 1)) }} />;
   // circles stay inside the round container so nothing gets clipped
   const fills = [
     `radial-gradient(circle at 34% 34%, ${c.accent} 0 20%, transparent 20.5%), radial-gradient(circle at 64% 64%, ${c.secondary} 0 26%, transparent 26.5%), ${t.dark ? rgba(c.primary, 0.35) : c.primary}`,

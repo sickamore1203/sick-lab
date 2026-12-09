@@ -128,6 +128,74 @@ function isTextBlock(el: HTMLElement) {
 
 type Slide = import("pptxgenjs").default.Slide;
 
+/** A vertical CSS linear-gradient painted to a PNG (PowerPoint backgrounds take pictures, not gradients). */
+function gradientPng(css: string, w: number, h: number) {
+  const stops = [...css.matchAll(/rgba?\(([^)]+)\)\s*([\d.]+)%/g)].map((m) => ({ color: `rgb(${m[1]})`, at: parseFloat(m[2]) / 100 }));
+  if (stops.length < 2) return null;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d")!;
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  for (const s of stops) g.addColorStop(Math.min(1, Math.max(0, s.at)), s.color);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+  return c.toDataURL("image/png");
+}
+
+/** The same picture with every visible pixel set to one grey level (white or black logo). */
+async function solidImage(src: string, level: number) {
+  const img = new Image();
+  img.src = src;
+  try {
+    await img.decode();
+  } catch {
+    return null;
+  }
+  const c = document.createElement("canvas");
+  c.width = img.naturalWidth;
+  c.height = img.naturalHeight;
+  const ctx = c.getContext("2d")!;
+  ctx.drawImage(img, 0, 0);
+  const d = ctx.getImageData(0, 0, c.width, c.height);
+  for (let i = 0; i < d.data.length; i += 4) d.data[i] = d.data[i + 1] = d.data[i + 2] = level;
+  ctx.putImageData(d, 0, 0);
+  return c.toDataURL("image/png");
+}
+
+/** WebP pictures don't open in Keynote, Google Slides or older PowerPoint: hand them over as PNG */
+const pngCache = new Map<string, Promise<string>>();
+function slideSafe(src: string) {
+  if (!src.startsWith("data:image/webp")) return Promise.resolve(src);
+  let p = pngCache.get(src);
+  if (!p) {
+    p = (async () => {
+      const img = new Image();
+      img.src = src;
+      try {
+        await img.decode();
+      } catch {
+        return src;
+      }
+      const c = document.createElement("canvas");
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      c.getContext("2d")!.drawImage(img, 0, 0);
+      return c.toDataURL("image/png");
+    })();
+    pngCache.set(src, p);
+  }
+  return p;
+}
+
+const imageSize = (src: string) =>
+  new Promise<{ w: number; h: number } | null>((res) => {
+    const img = new Image();
+    img.onload = () => res({ w: img.naturalWidth, h: img.naturalHeight });
+    img.onerror = () => res(null);
+    img.src = src;
+  });
+
 export async function deckPptx(project: Project, slides: HTMLElement[], fontCss: string) {
   const { default: PptxGenJS } = await import("pptxgenjs");
   const { toPng } = await import("html-to-image");
@@ -142,8 +210,10 @@ export async function deckPptx(project: Project, slides: HTMLElement[], fontCss:
     const root = slides[i];
     const data = project.deck[i];
     const slide: Slide = pptx.addSlide();
-    const bg = parseColor(getComputedStyle(root).backgroundColor);
-    slide.background = { color: bg?.hex ?? "FFFFFF" };
+    const rootCs = getComputedStyle(root);
+    const bg = parseColor(rootCs.backgroundColor);
+    const grad = rootCs.backgroundImage.includes("gradient") ? gradientPng(rootCs.backgroundImage, 960, 540) : null;
+    slide.background = grad ? { data: grad } : { color: bg?.hex ?? "FFFFFF" };
     const base = root.getBoundingClientRect();
     const k = root.offsetWidth / base.width;
     const box = (el: Element) => {
@@ -159,15 +229,29 @@ export async function deckPptx(project: Project, slides: HTMLElement[], fontCss:
       const opacity = Number(cs.opacity);
 
       if (el.tagName === "IMG") {
-        const src = (el as HTMLImageElement).src;
-        if (src.startsWith("data:")) slide.addImage({ data: src, x: b.x, y: b.y, w: b.w, h: b.h, sizing: { type: "contain", w: b.w, h: b.h } });
+        let src = (el as HTMLImageElement).src;
+        // PowerPoint ignores CSS filters: bake the logo knock-out into the picture
+        if (src.startsWith("data:") && cs.filter.includes("brightness(0)")) src = (await solidImage(src, cs.filter.includes("invert(1)") ? 255 : 0)) ?? src;
+        if (src.startsWith("data:")) slide.addImage({ data: await slideSafe(src), x: b.x, y: b.y, w: b.w, h: b.h, sizing: { type: "contain", w: b.w, h: b.h } });
         return;
       }
       if (el !== root) {
         const img = cs.backgroundImage;
         if (img && img !== "none") {
-          const url = img.match(/^url\("?(data:[^")]+)"?\)$/)?.[1];
-          if (url) slide.addImage({ data: url, x: b.x, y: b.y, w: b.w, h: b.h, sizing: { type: "cover", w: b.w, h: b.h }, rounding: false });
+          const found = img.match(/^url\("?(data:[^")]+)"?\)$/)?.[1];
+          const url = found && (await slideSafe(found));
+          if (url && cs.backgroundSize === "contain") {
+            // a cut-out: placed whole inside the padded box, keeping its proportions
+            const pl = parseFloat(cs.paddingLeft) || 0;
+            const pt = parseFloat(cs.paddingTop) || 0;
+            const iw = Math.max(1, b.pw - pl - (parseFloat(cs.paddingRight) || 0));
+            const ih = Math.max(1, b.ph - pt - (parseFloat(cs.paddingBottom) || 0));
+            const size = await imageSize(url);
+            const s = size ? Math.min(iw / size.w, ih / size.h) : 1;
+            const w = size ? size.w * s : iw;
+            const h = size ? size.h * s : ih;
+            slide.addImage({ data: url, x: b.x + (pl + (iw - w) / 2) * K, y: b.y + (pt + (ih - h) / 2) * K, w: w * K, h: h * K });
+          } else if (url) slide.addImage({ data: url, x: b.x, y: b.y, w: b.w, h: b.h, sizing: { type: "cover", w: b.w, h: b.h }, rounding: false });
           else {
             // decorative gradient shapes: place as a picture
             const png = await toPng(el, { width: b.pw, height: b.ph, pixelRatio: 1.5, fontEmbedCSS: fontCss, style: { position: "static", margin: "0", transform: "none", opacity: "1" } }).catch(() => null);
@@ -251,7 +335,7 @@ export function comingSoonHtml(p: Project) {
   const hw = weight(b.fonts.heading, 700);
   const r = Math.min(b.radius, 30);
   const logo = b.logo ? `<img class="logo" src="${b.logo}" alt="${esc(b.name)}">` : `<span class="mark">${esc(b.mark)}</span><span class="name">${esc(b.name)}</span>`;
-  const art = b.image ? `<div class="art photo" style="background-image:url('${b.image}')"></div>` : `<div class="art"></div>`;
+  const art = b.image ? `<div class="art ${b.imageCutout ? "cutout" : "photo"}" style="background-image:url('${b.image}')"></div>` : `<div class="art"></div>`;
   const isVi = b.language === "Vietnamese";
   return `<!doctype html>
 <html lang="${isVi ? "vi" : "en"}">
@@ -267,7 +351,7 @@ ${font ? `<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><l
 body{min-height:100vh;background:${t.bg};color:${t.fg};font-family:${stack(b.fonts.body)};-webkit-font-smoothing:antialiased;display:flex;flex-direction:column}
 .wrap{width:min(1280px,100% - 48px);margin:0 auto}
 header{display:flex;justify-content:space-between;align-items:center;padding:32px 0}
-.logo{height:34px;width:auto;${b.logoLum != null && b.logoLum < 0.3 ? "filter:brightness(0) invert(1);" : ""}}
+.logo{height:34px;width:auto;${b.logoLum != null && b.logoLum < 0.45 ? "filter:brightness(0) invert(1);" : ""}}
 .mark{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:${Math.min(r, 17)}px;background:${t.accent};color:${t.onAccent};font:${hw} 15px/1 ${stack(b.fonts.heading)};margin-right:10px}
 .name{font:${hw} 18px/1 ${stack(b.fonts.heading)};vertical-align:middle}
 .launch{color:${t.muted};font-size:15px}
@@ -283,6 +367,7 @@ button{height:58px;padding:0 28px;border:0;border-radius:${Math.min(r, 29)}px;ba
 .note{color:${t.muted};font-size:14px;margin-top:14px}
 .art{aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 30% 30%,${b.colors.accent} 0 22%,transparent 22.5%),radial-gradient(circle at 70% 68%,${b.colors.secondary} 0 30%,transparent 30.5%),${rgba(b.colors.primary, 0.35)}}
 .art.photo{aspect-ratio:4/5;border-radius:${r}px;background-size:cover;background-position:center}
+.art.cutout{aspect-ratio:1;border-radius:0;background:center/contain no-repeat}
 .features{display:grid;grid-template-columns:repeat(3,1fr);gap:40px;border-top:1.5px solid ${t.line};padding:28px 0 48px}
 .f{display:flex;gap:16px}.f b{color:${t.accent};font-family:${stack(b.fonts.heading)}}
 .f strong{display:block;font-size:17px;margin-bottom:4px}.f span{color:${t.muted};font-size:14px;line-height:1.45}

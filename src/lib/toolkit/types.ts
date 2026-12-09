@@ -98,6 +98,10 @@ export type Brand = {
   mark: string;
   /** a hero / product image (data URL) */
   image: string | null;
+  /** the image is a cut-out on a transparent background: show it whole, without a frame */
+  imageCutout: boolean;
+  /** brand pages: a flat primary fill, or a gradient from primary into ink */
+  surface: "flat" | "gradient";
   radius: number;
 };
 
@@ -130,6 +134,11 @@ export type SourceSignals = {
   text: string;
   logo?: string | null;
   image?: string | null;
+  /** what the company does, as a brand book states it */
+  tagline?: string;
+  industry?: string;
   /** largest type on the first page of a brand book */
   headline?: string;
+  /** page renders (JPEG data URLs) the AI can look at, brand books only */
+  shots?: { page: number; url: string }[];
 };

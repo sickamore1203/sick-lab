@@ -272,7 +272,8 @@ function BannerBody({ d, brand, w, h, left, size }: { d: LinkedIn; brand: Brand;
   return (
     <>
       <Shape variant={1} style={{ position: "absolute", left: -h * 0.4, top: -h * 0.4, width: h * 1.3, height: h * 1.3, borderRadius: "50%", opacity: 0.5 }} />
-      <Shape variant={2} style={{ position: "absolute", right: -h * 0.35, bottom: -h * 0.6, width: h * 1.1, height: h * 1.1, borderRadius: "50%", opacity: 0.35 }} />
+      {/* a brand cut-out is one strong object: don't repeat it under the headline */}
+      {!(brand.image && brand.imageCutout) && <Shape variant={2} style={{ position: "absolute", right: -h * 0.35, bottom: -h * 0.6, width: h * 1.1, height: h * 1.1, borderRadius: "50%", opacity: 0.35 }} />}
       <div style={{ position: "absolute", left, right: w * 0.06, top: 0, bottom: 0, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "flex-end", textAlign: "right", gap: size * 0.3 }}>
         <Fit as="h1" style={{ ...hs(brand, size), maxHeight: h * 0.55, width: "100%" }}>
           <Rich text={d.headline} />

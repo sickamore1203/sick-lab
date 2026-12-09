@@ -44,7 +44,10 @@ export function readable(bg: string, options: string[]) {
 /* ───────────── page themes ───────────── */
 export type PageTheme = {
   tone: Tone;
+  /** solid colour of the page (for a gradient page, its mid tone: what text sits on) */
   bg: string;
+  /** CSS gradient painted over `bg`, when the brand uses gradient surfaces */
+  bgImage?: string;
   fg: string;
   muted: string;
   line: string;
@@ -67,6 +70,9 @@ export function pageTheme(brand: Brand, tone: Tone): PageTheme {
   if (tone === "light") bg = lightPaper;
   else if (tone === "dark") bg = lum(darkInk) < 0.08 ? darkInk : mix(darkInk, "#000000", 0.6);
   else bg = primary;
+  // a gradient brand page runs from the primary colour into the dark ink; text is set against its mid tone
+  const gradient = tone === "brand" && brand.surface === "gradient" && contrast(primary, darkInk) > 1.6;
+  if (gradient) bg = mix(primary, darkInk, 0.6);
   const fg = readable(bg, [darkInk, lightPaper, "#FFFFFF", "#0B0B0C"]);
   // the accent must stand out from the page; fall back through the palette
   const candidates = tone === "brand" ? [accent, secondary, fg] : [primary, accent, secondary, fg];
@@ -76,6 +82,7 @@ export function pageTheme(brand: Brand, tone: Tone): PageTheme {
   return {
     tone,
     bg,
+    bgImage: gradient ? `linear-gradient(180deg, ${primary} 0%, ${mix(primary, darkInk, 0.55)} 52%, ${darkInk} 100%)` : undefined,
     fg,
     muted: mix(fg, bg, 0.38),
     line: mix(fg, bg, 0.82),
@@ -91,7 +98,8 @@ export function pageTheme(brand: Brand, tone: Tone): PageTheme {
 export function logoFilter(bg: string, logoLum: number | null) {
   if (logoLum == null) return undefined;
   const bgDark = lum(bg) < 0.35;
-  if (bgDark && logoLum < 0.3) return "brightness(0) invert(1)";
+  // dark or two-tone logos (a bright symbol beside a dark wordmark) go white on dark pages
+  if (bgDark && logoLum < 0.45) return "brightness(0) invert(1)";
   if (!bgDark && logoLum > 0.75) return "brightness(0)";
   return undefined;
 }

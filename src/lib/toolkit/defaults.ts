@@ -25,6 +25,8 @@ export const emptyBrand: Brand = {
   logoLum: null,
   mark: "U",
   image: null,
+  imageCutout: false,
+  surface: "flat",
   radius: 12,
 };
 
@@ -79,6 +81,8 @@ export function normalizeBrand(v: unknown): Brand {
     logoLum: typeof o.logoLum === "number" && o.logoLum >= 0 && o.logoLum <= 1 ? o.logoLum : null,
     mark: (str(o.mark, 3).trim() || monogram(name)).slice(0, 3),
     image: img(o.image, 3_000_000),
+    imageCutout: o.imageCutout === true,
+    surface: o.surface === "gradient" ? "gradient" : "flat",
     radius: typeof o.radius === "number" && Number.isFinite(o.radius) ? Math.max(0, Math.min(32, Math.round(o.radius))) : e.radius,
   };
 }

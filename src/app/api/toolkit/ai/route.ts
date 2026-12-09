@@ -9,6 +9,8 @@ export const maxDuration = 300;
 
 const MODEL = process.env.TOOLKIT_MODEL || "claude-opus-5-5";
 const MAX_BODY = 250_000;
+/** brand books send page pictures along */
+const MAX_BODY_IMAGES = 4_000_000;
 
 type Kit = "deck" | "onePager" | "comingSoon" | "linkedin";
 const kitSchema = { deck: DeckOut, onePager: OnePagerOut, comingSoon: ComingSoonOut, linkedin: LinkedInOut } as const;
@@ -51,6 +53,24 @@ const DECK_GUIDE = `Write a pitch deck of 10 to 14 slides. Choose which slide ty
 - closing: eyebrow, title = closing line, body = website and email.
 Tones: "brand" uses the brand colour as background (good for cover, closing, one standout slide), "dark" for emphasis (quote, ask, section), "light" for most content. Avoid more than two dark or brand slides in a row.`;
 
+const BRAND_GUIDE = `Your task now is to build a brand profile from the material provided. Prefer what the source states; keep the existing profile's values when the source says nothing better. For fields with no evidence, write a sensible neutral description rather than invented facts; never invent metrics.
+
+Name: the company or product the material is about, spelled as the brand writes it. A document title such as "Brand Guideline" or "Mini brand book" is not the name.
+
+Business: tagline, description, industry and audience describe the company's business — what it sells, to whom and why — as the material states it (look for "What is …", "About", mission, positioning, "In one line", product and feature wording). Never describe the brand book or the brand identity itself, and never infer the field from the name or the colours alone. industry is a short category in the market's own words, e.g. "AI security" or "Cybersecurity". Use the brand's own one-liner as the tagline when it has one.
+
+Colours: when the book specifies colours, use its exact hex values; never introduce a hue the brand doesn't use. The kit uses each role like this, so pick by role, not by how often a colour appears:
+- primary: fills the brand pages (cover, closing, standout slides) and marks key words. Use the colour the brand puts on its own branded surfaces and calls its main brand colour.
+- secondary: soft supporting fills and charts; a tint or companion of primary that the brand uses.
+- accent: small highlights (numbers, chips, rules, buttons) on light and dark pages. It must look clearly different from primary: take the brand's secondary or "energy" colour if it has one, otherwise a deeper or lighter shade of primary.
+- ink: the dark colour the brand uses for text and dark backgrounds (it also fills the dark pages). Very dark.
+- paper: the light background the brand uses (its white or light neutral). Very light.
+surface: "gradient" when the brand's own covers and hero areas run as a gradient from the primary colour into the dark colour; "flat" otherwise.
+
+Fonts: the detected fonts are the ones embedded in the file, which is often just the layout font of the document. Prefer the typefaces the material names as the brand's own. When a named typeface isn't in the allowed list, choose the closest one in shape (geometric, grotesque, humanist, serif, rounded).`;
+
+const PAGES_GUIDE = `Pictures of the brand book's pages come first, each labelled with its page number. Read them as a designer would: the logo, colour swatches and their roles, type specimens, graphic elements, key visuals and examples of the brand in use. Give the logo and visual regions on these pictures in thousandths of the picture's width and height. A region may be loose (empty margin is trimmed automatically) but must not cut into the artwork or include anything else such as captions, labels, panel edges or other elements.`;
+
 const KIT_GUIDE: Record<Kit, string> = {
   deck: DECK_GUIDE,
   onePager: `Write a one-page A4 company overview. eyebrow = category; headline ≤ 9 words; summary = 2–3 sentences; problem and solution = 2 sentences each; features = exactly 3 (label, text); stats = exactly 3 (value = number, label = what it measures); quote with quoteName and quoteRole; cta = how to get in touch (website, email).`,
@@ -89,7 +109,7 @@ export async function POST(req: Request) {
   if (!process.env.ANTHROPIC_API_KEY) return json({ error: "AI is not configured on this deployment.", code: "disabled" }, 503);
 
   const raw = await req.text();
-  if (raw.length > MAX_BODY) return json({ error: "Request too large." }, 413);
+  if (raw.length > MAX_BODY_IMAGES || (raw.length > MAX_BODY && !raw.includes('"action":"brand"'))) return json({ error: "Request too large." }, 413);
   let body: Record<string, unknown>;
   try {
     body = JSON.parse(raw);
@@ -102,12 +122,14 @@ export async function POST(req: Request) {
   try {
     if (action === "brand") {
       const source = typeof body.source === "string" ? body.source.slice(0, 40_000) : "";
-      const out = await ask(
-        BrandOut,
-        `${RULES}\n\nYour task now is to build a brand profile from the material provided. Prefer what the source states; keep the existing profile's values when the source says nothing better. Pick colours from the measured palette where it is sensible (primary = the most characteristic non-neutral colour); ink must be very dark and paper very light. Choose the two fonts from the allowed list that best match the detected fonts or the brand's personality. For fields with no evidence, write a sensible neutral description rather than invented facts; never invent metrics.`,
-        `Existing profile:\n${brandProfile(brand)}\nExisting colours: ${JSON.stringify(brand.colors ?? {})}\n\nSource material:\n${source || "(none — work from the profile)"}\n\n${langLine(brand)} (Keep the brand name exactly as given in the source.)`,
-        "medium",
-      );
+      const pages = pageImages(body.pages);
+      const content: Anthropic.Beta.BetaContentBlockParam[] = [];
+      for (const p of pages) content.push({ type: "text", text: `Page ${p.page}:` }, { type: "image", source: { type: "base64", media_type: "image/jpeg", data: p.data } });
+      content.push({
+        type: "text",
+        text: `Existing profile:\n${brandProfile(brand)}\nExisting colours: ${JSON.stringify(brand.colors ?? {})}\n\nSource material:\n${source || "(none — work from the profile)"}\n\n${langLine(brand)}`,
+      });
+      const out = await ask(BrandOut, `${RULES}\n\n${BRAND_GUIDE}${pages.length ? `\n\n${PAGES_GUIDE}` : ""}`, content, pages.length ? "high" : "medium");
       return json({ brand: out });
     }
 
@@ -143,7 +165,20 @@ export async function POST(req: Request) {
 
 const client = () => new Anthropic();
 
-async function ask<T extends z.ZodType>(schema: T, system: string, user: string, effort: "medium" | "high"): Promise<z.infer<T>> {
+/** Page pictures from a brand book: JPEG data URLs, at most 12, each of a sane size. */
+function pageImages(v: unknown) {
+  if (!Array.isArray(v)) return [];
+  const out: { page: number; data: string }[] = [];
+  for (const x of v.slice(0, 12)) {
+    const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+    const m = typeof o.url === "string" ? o.url.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/) : null;
+    const page = Number(o.page);
+    if (m && m[1].length < 700_000 && Number.isInteger(page) && page > 0) out.push({ page, data: m[1] });
+  }
+  return out;
+}
+
+async function ask<T extends z.ZodType>(schema: T, system: string, user: string | Anthropic.Beta.BetaContentBlockParam[], effort: "medium" | "high"): Promise<z.infer<T>> {
   const msg = await client().beta.messages.parse({
     model: MODEL,
     max_tokens: 16000,

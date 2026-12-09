@@ -9,6 +9,13 @@ export const kitFonts: KitFont[] = [
   { name: "Plus Jakarta Sans", style: "sans", weights: [400, 500, 600, 700, 800] },
   { name: "Work Sans", style: "sans", weights: [400, 500, 600, 700] },
   { name: "IBM Plex Sans", style: "sans", weights: [400, 500, 600, 700] },
+  { name: "Montserrat", style: "sans", weights: [400, 500, 600, 700, 800] },
+  { name: "Roboto", style: "sans", weights: [400, 500, 700, 900] },
+  { name: "Open Sans", style: "sans", weights: [400, 500, 600, 700, 800] },
+  { name: "Lato", style: "sans", weights: [400, 700, 900] },
+  { name: "Raleway", style: "sans", weights: [400, 500, 600, 700, 800] },
+  { name: "Rubik", style: "rounded", weights: [400, 500, 600, 700, 800] },
+  { name: "Figtree", style: "sans", weights: [400, 500, 600, 700, 800] },
   { name: "Space Grotesk", style: "grotesk", weights: [400, 500, 600, 700] },
   { name: "Sora", style: "grotesk", weights: [400, 500, 600, 700, 800] },
   { name: "Outfit", style: "grotesk", weights: [400, 500, 600, 700, 800] },
@@ -56,13 +63,14 @@ export function nearestFont(raw: string, role: "heading" | "body"): string | nul
   const n = name.toLowerCase();
   if (/^(system-ui|-apple-system|blinkmacsystemfont|segoe ui|helvetica|arial|sans-serif|inherit|initial|var\()/.test(n)) return null;
   if (/mono|code|courier|consol/.test(n)) return "JetBrains Mono";
-  if (/nunito|rounded|quicksand|varela|comfortaa|feather|din round|gilroy|circular/.test(n)) return "Nunito";
+  if (/nunito|rounded|quicksand|varela|comfortaa|feather|din round|circular/.test(n)) return "Nunito";
   if (/grotesk|grotesque|neue haas|aeonik|satoshi|general sans|clash|cabinet/.test(n)) return "Space Grotesk";
   if (/playfair|didot|bodoni/.test(n)) return "Playfair Display";
   if (/serif|garamond|georgia|times|tiempos|canela|freight|lyon|merriweather|caslon|baskerville|fraunces|recoleta/.test(n) && !/sans/.test(n)) return role === "heading" ? "Fraunces" : "Libre Baskerville";
-  if (/poppins|montserrat|gotham|avenir|futura|proxima|brandon/.test(n)) return "Poppins";
+  if (/montserrat|gotham|nexa|proxima|avenir|futura|brandon|gilroy|tt norms|sofia pro|museo sans/.test(n)) return "Montserrat";
+  if (/roboto|helvetica now|sf pro/.test(n)) return "Roboto";
   if (/manrope|sohne|söhne|graphik|apercu|gt america|suisse|untitled sans|national/.test(n)) return "Manrope";
-  if (/jakarta|lexend|figtree|onest|geist|mona/.test(n)) return "Plus Jakarta Sans";
+  if (/jakarta|lexend|onest|geist|mona/.test(n)) return "Plus Jakarta Sans";
   return "Inter";
 }
 

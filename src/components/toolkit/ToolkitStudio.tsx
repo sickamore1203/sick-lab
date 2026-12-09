@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn, pad } from "@/lib/cn";
 import { ai, aiStatus, ApiError, readSite, setPass, textBrand, type AiStatus } from "@/lib/toolkit/client";
 import { draftCopy, emptyBrand, gaps as findGaps, newProject, normalizeBrand, normalizeComingSoon, normalizeLinkedIn, normalizeOnePager, normalizeProject, normalizeSlide, sampleBrands, uid, type Gap } from "@/lib/toolkit/defaults";
-import { brandFromSignals, fileToDataUrl, imageLum, readPdf, sourceText } from "@/lib/toolkit/extract";
+import { brandFromSignals, cropPdf, fileToDataUrl, imageLum, readPdf, sourceText, type PageBox } from "@/lib/toolkit/extract";
 import { googleFontsUrl, kitFonts } from "@/lib/toolkit/fonts";
 import { deleteKit, listKits, newKitId, saveKit, type KitRecord } from "@/lib/toolkit/library";
 import { kits, slideTypes, type Brand, type ComingSoon, type Item, type KitId, type LinkedIn, type LinkedInPost, type OnePager, type Project, type Slide, type SourceSignals, type Tone } from "@/lib/toolkit/types";
@@ -57,6 +57,17 @@ function Thumb({ pg, active, gaps, onClick }: { pg: Page; active: boolean; gaps:
 }
 
 const step = (id: string, label: string): Step => ({ id, label, state: "wait" });
+/** Page pictures for the AI, dropping the last ones if they would make the request too large. */
+const fitShots = (shots?: SourceSignals["shots"]) => {
+  const out: NonNullable<SourceSignals["shots"]> = [];
+  let size = 0;
+  for (const s of shots ?? []) {
+    if (size + s.url.length > 3_300_000) break;
+    size += s.url.length;
+    out.push(s);
+  }
+  return out;
+};
 const kitNoun: Record<KitId, string> = { deck: "pitch deck", onePager: "one-pager", comingSoon: "coming-soon page", linkedin: "LinkedIn kit" };
 
 export function ToolkitStudio() {
@@ -209,7 +220,9 @@ export function ToolkitStudio() {
   const uploadImage = async (f?: File | null) => {
     if (!f) return;
     try {
-      setBrand({ image: await fileToDataUrl(f, 1800) });
+      // a PNG/WebP with transparency is a cut-out; anything else fills its panel
+      const image = await fileToDataUrl(f, 1800);
+      setBrand({ image, imageCutout: /^data:image\/(png|webp)/.test(image) && (await imageLum(image)) !== null });
     } catch {
       say("That image can’t be read", "err");
     }
@@ -303,20 +316,29 @@ export function ToolkitStudio() {
       return fail("read", e);
     }
 
-    // 2 · brand
+    // 2 · brand — the AI reads the text and, for a brand book, looks at the pages themselves
     upd("brand", "run");
     if (aiOn) {
       try {
         const text = sourceText(sig, src.kind === "describe" ? `Brief from the user:\n${src.text}` : "");
-        const r = await ai<{ brand: Partial<Brand> & { facts?: string } }>({ action: "brand", brand: textBrand(b), source: text });
-        const facts = (r.brand.facts ?? "").trim();
+        const r = await ai<{ brand: Omit<Partial<Brand>, "logo"> & { facts?: string; logo?: PageBox; visual?: PageBox } }>({ action: "brand", brand: textBrand(b), source: text, pages: fitShots(sig?.shots) });
+        const { logo: logoAt, visual: visualAt, facts: rawFacts, ...found } = r.brand;
+        const facts = (rawFacts ?? "").trim();
         const merged = [notes.trim(), facts].filter(Boolean).join("\n");
-        b = normalizeBrand({ ...b, ...r.brand, notes: merged, logo: b.logo, logoLum: b.logoLum, image: b.image, language, website: b.website || r.brand.website, mark: undefined });
+        b = normalizeBrand({ ...b, ...found, notes: merged, logo: b.logo, logoLum: b.logoLum, image: b.image, imageCutout: b.imageCutout, language, website: b.website || found.website, mark: undefined });
+        // lift the logo and the key visual out of the pages the AI pointed at
+        if (src.kind === "pdf") {
+          upd("brand", "run", "Cutting out the logo and key visual");
+          const usable = (x?: PageBox) => !!x && x.page > 0 && x.w > 5 && x.h > 5;
+          const [lg, vis] = await Promise.all([!b.logo && usable(logoAt) ? cropPdf(src.file, logoAt!, "logo") : null, !b.image && usable(visualAt) ? cropPdf(src.file, visualAt!, "visual") : null]);
+          if (lg) b = { ...b, logo: lg.url, logoLum: await imageLum(lg.url) };
+          if (vis) b = { ...b, image: vis.url, imageCutout: vis.cutout };
+        }
       } catch (e) {
         return fail("brand", e);
       }
     }
-    upd("brand", "ok", b.name);
+    upd("brand", "ok", [b.name, b.logo && "logo", b.image && "key visual"].filter(Boolean).join(" · "));
 
     // 3 · kits — local draft first, AI copy replaces it kit by kit
     let proj: Project = { v: 1, brand: b, ...draftCopy(b) };
@@ -492,6 +514,18 @@ export function ToolkitStudio() {
           <span className="mono-label">Body</span>
           <Select value={brand.fonts.body} onChange={(v) => setBrand({ fonts: { ...brand.fonts, body: v } })} options={kitFonts.map((f) => ({ value: f.name, label: f.name, meta: f.style }))} width={170} />
         </div>
+        <div className="flex items-center justify-between py-1">
+          <span className="mono-label">Brand pages</span>
+          <Segmented
+            size="sm"
+            value={brand.surface}
+            onChange={(v) => setBrand({ surface: v })}
+            options={[
+              { value: "flat", label: "Flat" },
+              { value: "gradient", label: "Gradient" },
+            ]}
+          />
+        </div>
         <SliderRow label="Corner radius" value={brand.radius} min={0} max={32} unit="px" onChange={(v) => setBrand({ radius: v })} />
         <div className="flex flex-wrap items-center gap-1.5 py-1">
           <Button size="sm" variant="secondary" icon="upload" onClick={() => logoInput.current?.click()}>
@@ -506,7 +540,7 @@ export function ToolkitStudio() {
             Image
           </Button>
           {brand.image && (
-            <Button size="sm" variant="ghost" onClick={() => setBrand({ image: null })}>
+            <Button size="sm" variant="ghost" onClick={() => setBrand({ image: null, imageCutout: false })}>
               Remove image
             </Button>
           )}
