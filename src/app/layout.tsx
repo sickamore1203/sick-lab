@@ -9,7 +9,7 @@ export const metadata: Metadata = {
     template: "%s — Sick Lab",
   },
   description:
-    "Sick Lab: a laboratory of design instruments for light, line, type and form. Lightrails, Linerails, ASCII, MacBook Pro Type, Logo Grid Motion and Inflate.",
+    "Sick Lab: a laboratory of design instruments for light, line, form, layout and brand kits. Lightrails, Linerails, ASCII, Logo Grid Motion, Inflate, Ad Banner Creator and Stealth Support Toolkit.",
   applicationName: "Sick Lab",
 };
 

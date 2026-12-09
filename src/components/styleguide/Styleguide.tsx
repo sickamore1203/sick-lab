@@ -281,7 +281,7 @@ export function Styleguide() {
               <NavItem label="Dashboard" icon="grid" active />
               <NavItem label="My favourites" icon="heart" count={2} />
               <NavItem label="All tools" icon="folder" count={6} />
-              <NavItem label="Brand guidelines" icon="book" badge="Soon" disabled showCount={false} />
+              <NavItem label="Stealth Support Toolkit" icon="book" showCount={false} />
               <NavItem label="Motion" swatch="var(--blue)" count={3} />
             </div>
           </Block>

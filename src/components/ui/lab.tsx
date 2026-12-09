@@ -110,7 +110,6 @@ export function ToolCard({
   if (view === "list") {
     return (
       <article className="group flex items-center gap-4 border-b border-line px-4 py-3 last:border-b-0 hover:bg-bg/60">
-        <span className="font-mono text-[11px] tracking-label text-muted">{pad(tool.no)}</span>
         <div className="h-14 w-24 shrink-0 overflow-hidden border border-line">
           <ToolPreview id={tool.id} />
         </div>
@@ -136,9 +135,6 @@ export function ToolCard({
     <article className="group crosshair crosshair-muted flex flex-col border border-line bg-surface transition-colors hover:border-ink">
       <div className="relative aspect-[16/10] overflow-hidden border-b border-line">
         <ToolPreview id={tool.id} />
-        <span className="absolute top-2 left-2 bg-surface px-1.5 py-[3px] font-mono text-[10px] leading-none tracking-label text-ink">
-          {pad(tool.no)}
-        </span>
         <span className="absolute top-2 right-2 bg-ink/80 px-1.5 py-[3px] font-mono text-[10px] leading-none tracking-label text-on-ink">
           {tool.code}
         </span>

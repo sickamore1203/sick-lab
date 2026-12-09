@@ -94,41 +94,6 @@ function Ascii() {
   );
 }
 
-export function StripedGlyphs({ text, size = 170, stripes = 30, className }: { text: string; size?: number; stripes?: number; className?: string }) {
-  const id = useSvgId();
-  const gap = H / stripes;
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" className={className ?? "h-full w-full bg-navy"}>
-      <defs>
-        <linearGradient id={`${id}-g`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#FFFFFF" />
-          <stop offset="0.55" stopColor="#B9CCFF" />
-          <stop offset="1" stopColor="#2F4BFF" />
-        </linearGradient>
-        <mask id={`${id}-m`}>
-          <text
-            x={W / 2}
-            y={H / 2 + size * 0.36}
-            textAnchor="middle"
-            fontFamily="var(--font-geist-sans), sans-serif"
-            fontWeight="700"
-            fontSize={size}
-            letterSpacing={-size * 0.04}
-            fill="#fff"
-          >
-            {text}
-          </text>
-        </mask>
-      </defs>
-      <g mask={`url(#${id}-m)`}>
-        {Array.from({ length: stripes }, (_, i) => (
-          <rect key={i} x="0" y={r2(i * gap)} width={W} height={r2(gap * 0.55)} fill={`url(#${id}-g)`} />
-        ))}
-      </g>
-    </svg>
-  );
-}
-
 function LogoGrid() {
   const cx = 200;
   const cy = 125;
@@ -281,6 +246,67 @@ export function AdBannerArt({ className }: { className?: string }) {
   );
 }
 
+/** Brand in, launch kit out: deck, one-pager, phone and a social post. */
+export function ToolkitArt({ className }: { className?: string }) {
+  const sans = "var(--font-geist-sans)";
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" className={className ?? "h-full w-full bg-[#ECECE6]"}>
+      {/* deck slide 16:9 */}
+      <rect x="22" y="30" width="196" height="110" fill="#1F3A5F" />
+      <circle cx="196" cy="44" r="44" fill="#9CC5E0" fillOpacity="0.5" />
+      <circle cx="184" cy="38" r="14" fill="#F2A541" />
+      <rect x="34" y="42" width="12" height="12" rx="3" fill="#F2A541" />
+      <text x="34" y="104" fontFamily={sans} fontWeight="700" fontSize="19" letterSpacing="-0.8" fill="#F6F4EF">Northwind</text>
+      <rect x="34" y="113" width="96" height="3" fill="#F6F4EF" fillOpacity="0.55" />
+      <rect x="34" y="126" width="40" height="2" fill="#F6F4EF" fillOpacity="0.35" />
+      <Dim x={22} y={150}>Deck · 16:9</Dim>
+      {/* one-pager A4 */}
+      <rect x="232" y="30" width="72" height="102" fill="#F6F4EF" stroke="#0B0B0C" strokeOpacity="0.15" />
+      <rect x="232" y="30" width="72" height="34" fill="#1F3A5F" />
+      <rect x="238" y="48" width="46" height="4" fill="#F6F4EF" />
+      <rect x="238" y="55" width="30" height="2" fill="#F6F4EF" fillOpacity="0.5" />
+      {[0, 1, 2].map((i) => (
+        <rect key={i} x={238 + i * 20.5} y="72" width="18" height="16" fill="#1F3A5F" fillOpacity="0.08" />
+      ))}
+      {[0, 1, 2].map((i) => (
+        <text key={i} x={238 + i * 21} y="102" fontFamily={sans} fontWeight="700" fontSize="8" fill="#F2A541">
+          {["40", "18%", "3×"][i]}
+        </text>
+      ))}
+      <rect x="238" y="110" width="60" height="1" fill="#0B0B0C" fillOpacity="0.2" />
+      <rect x="232" y="122" width="72" height="10" fill="#101820" />
+      <Dim x={232} y={142}>A4</Dim>
+      {/* phone coming soon */}
+      <rect x="318" y="30" width="60" height="112" rx="8" fill="#101820" />
+      <circle cx="362" cy="52" r="16" fill="#1F3A5F" />
+      <circle cx="356" cy="48" r="6" fill="#F2A541" />
+      <rect x="326" y="78" width="30" height="5" rx="2.5" fill="none" stroke="#F2A541" strokeWidth="1" />
+      <rect x="326" y="89" width="44" height="5" fill="#F6F4EF" />
+      <rect x="326" y="97" width="34" height="5" fill="#F6F4EF" />
+      <rect x="326" y="110" width="44" height="9" rx="2" fill="#F6F4EF" fillOpacity="0.1" />
+      <rect x="326" y="122" width="44" height="9" rx="2" fill="#F2A541" />
+      <Dim x={318} y={152}>Coming soon</Dim>
+      {/* linkedin banner + post */}
+      <rect x="22" y="166" width="196" height="40" fill="#1F3A5F" />
+      <circle cx="40" cy="206" r="15" fill="#F6F4EF" stroke="#ECECE6" strokeWidth="3" />
+      <text x="34" y="210" fontFamily={sans} fontWeight="700" fontSize="10" fill="#1F3A5F">N</text>
+      <rect x="120" y="180" width="88" height="5" fill="#F6F4EF" />
+      <rect x="148" y="190" width="60" height="2.5" fill="#F6F4EF" fillOpacity="0.5" />
+      <rect x="232" y="166" width="54" height="54" fill="#F6F4EF" stroke="#0B0B0C" strokeOpacity="0.15" />
+      <text x="238" y="196" fontFamily={sans} fontWeight="700" fontSize="17" letterSpacing="-0.6" fill="#F2A541">18%</text>
+      <rect x="238" y="203" width="38" height="3" fill="#101820" />
+      <rect x="296" y="166" width="54" height="54" fill="#101820" />
+      <text x="302" y="190" fontFamily={sans} fontWeight="700" fontSize="20" fill="#F2A541">“</text>
+      <rect x="302" y="196" width="40" height="3" fill="#F6F4EF" />
+      <rect x="302" y="202" width="28" height="3" fill="#F6F4EF" />
+      <rect x="302" y="211" width="10" height="1.5" fill="#F2A541" />
+      <rect x="360" y="166" width="18" height="10" fill="none" stroke="#FF4A1C" strokeDasharray="2 1.5" />
+      <Dim x={22} y={232}>LinkedIn kit</Dim>
+      <Dim x={316} y={232}>[[gaps]]</Dim>
+    </svg>
+  );
+}
+
 export function ToolPreview({ id, animated = false }: { id: ToolId; animated?: boolean }) {
   switch (id) {
     case "lightrails":
@@ -296,13 +322,13 @@ export function ToolPreview({ id, animated = false }: { id: ToolId; animated?: b
       return <Linerails />;
     case "ascii":
       return <Ascii />;
-    case "type":
-      return <StripedGlyphs text="Aa" />;
     case "logo-grid":
       return <LogoGrid />;
     case "inflate":
       return <InflateArt />;
     case "ad-banner":
       return <AdBannerArt />;
+    case "toolkit":
+      return <ToolkitArt />;
   }
 }

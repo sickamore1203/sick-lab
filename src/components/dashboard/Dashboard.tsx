@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { categories, seedUsage, tools, type Category, type ToolId } from "@/lib/tools";
 import { cn, pad } from "@/lib/cn";
 import { Button } from "@/components/ui/Button";
@@ -14,6 +15,8 @@ type Usage = Record<ToolId, { opens: number; last: number }>;
 
 const FAV_KEY = "sicklab.favourites";
 const USAGE_KEY = "sicklab.usage";
+/** The sidebar changelog ("Lab log") is hidden for now; flip to bring it back. */
+const SHOW_CHANGELOG = false;
 
 const countFor = (c: Category) => tools.filter((t) => t.categories.includes(c)).length;
 
@@ -26,6 +29,7 @@ export function Dashboard() {
   const [favs, setFavs] = useState<ToolId[]>(["lightrails", "inflate"]);
   const [usage, setUsage] = useState<Usage>(seedUsage);
   const searchRef = useRef<HTMLInputElement>(null);
+  const router = useRouter();
   const [xy, setXy] = useState({ x: 0, y: 0 });
 
   // hydrate persisted state after mount (SSR-safe)
@@ -34,7 +38,7 @@ export function Dashboard() {
       const f = localStorage.getItem(FAV_KEY);
       const u = localStorage.getItem(USAGE_KEY);
       // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of persisted state
-      if (f) setFavs(JSON.parse(f));
+      if (f) setFavs((JSON.parse(f) as ToolId[]).filter((id) => tools.some((t) => t.id === id)));
       if (u) setUsage({ ...seedUsage, ...JSON.parse(u) });
     } catch {}
   }, []);
@@ -134,7 +138,7 @@ export function Dashboard() {
                 setQuery("");
               }}
             />
-            <NavItem label="Brand guidelines" icon="book" badge="Soon" showCount={false} disabled />
+            <NavItem label="Stealth Support Toolkit" icon="book" showCount={false} onClick={() => router.push("/toolkit")} />
             <NavItem label="Grid explorer" icon="hash" badge="Soon" showCount={false} disabled />
           </nav>
 
@@ -160,8 +164,8 @@ export function Dashboard() {
 
           <div className="flex-1" />
 
-          {/* Lab log */}
-          <div className="m-3 border border-line">
+          {/* Lab log — hidden for now (SHOW_CHANGELOG) */}
+          {SHOW_CHANGELOG && <div className="m-3 border border-line">
             <div className="flex h-8 items-center justify-between border-b border-line px-3">
               <Meta className="text-ink">Lab log</Meta>
               <Meta>2026.12</Meta>
@@ -178,7 +182,7 @@ export function Dashboard() {
                 </li>
               ))}
             </ul>
-          </div>
+          </div>}
           <div className="flex items-center justify-between border-t border-line px-4 py-2.5">
             <Meta>Build 2026.12</Meta>
             <Meta>{pad(tools.length)} Tools</Meta>
@@ -227,7 +231,7 @@ export function Dashboard() {
                   </div>
                   <h1 className="text-display mt-4 text-[56px]">Explore tools</h1>
                   <p className="mt-4 max-w-[460px] text-[14px] text-muted">
-                    Seven instruments for light, line, type, form and layout. Pick one, tune every parameter, export the
+                    Instruments for light, line, form, layout and brand kits. Pick one, tune every parameter, export the
                     result.
                   </p>
                 </div>

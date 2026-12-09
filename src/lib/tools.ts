@@ -8,7 +8,7 @@ export const categories: { value: Category; label: string; swatch: string }[] = 
   { value: "layout", label: "Layout", swatch: "var(--ink)" },
 ];
 
-export type ToolId = "lightrails" | "linerails" | "ascii" | "type" | "logo-grid" | "inflate" | "ad-banner";
+export type ToolId = "lightrails" | "linerails" | "ascii" | "logo-grid" | "inflate" | "ad-banner" | "toolkit";
 
 export type Tool = {
   id: ToolId;
@@ -63,18 +63,6 @@ export const tools: Tool[] = [
     exports: ["PNG", "MP4", "GIF"],
   },
   {
-    id: "type",
-    no: 4,
-    name: "MacBook Pro Type",
-    code: "EXP—04",
-    href: "/type",
-    live: true,
-    tag: "Typography",
-    categories: ["typography"],
-    description: "Construct an A–Z, 0–9 alphabet out of stripes of light, glyph by glyph.",
-    exports: ["CSS", "SVG", "MP4"],
-  },
-  {
     id: "logo-grid",
     no: 5,
     name: "Logo Grid Motion",
@@ -112,6 +100,19 @@ export const tools: Tool[] = [
     exports: ["PNG", "JPG", "ZIP"],
     beta: true,
   },
+  {
+    id: "toolkit",
+    no: 8,
+    name: "Stealth Support Toolkit",
+    code: "EXP—08",
+    href: "/toolkit",
+    live: true,
+    tag: "Layout",
+    categories: ["layout", "typography"],
+    description: "Brand in, launch kit out: pitch deck, one-pager, coming-soon page and LinkedIn kit — written by AI, with every unknown fact left as a gap to fill.",
+    exports: ["PDF", "PPTX", "HTML"],
+    beta: true,
+  },
 ];
 
 /** Seed usage (recent order + open count) — replaced by local data once the user opens tools. */
@@ -119,8 +120,8 @@ export const seedUsage: Record<ToolId, { opens: number; last: number }> = {
   lightrails: { opens: 412, last: 6 },
   linerails: { opens: 188, last: 4 },
   ascii: { opens: 96, last: 2 },
-  type: { opens: 231, last: 5 },
   "logo-grid": { opens: 154, last: 3 },
   inflate: { opens: 307, last: 1 },
   "ad-banner": { opens: 64, last: 7 },
+  toolkit: { opens: 12, last: 8 },
 };
