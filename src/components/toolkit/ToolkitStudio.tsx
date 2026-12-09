@@ -1,17 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn, pad } from "@/lib/cn";
 import { ai, aiStatus, ApiError, readSite, setPass, textBrand, type AiStatus } from "@/lib/toolkit/client";
 import { draftCopy, emptyBrand, gaps as findGaps, newProject, normalizeBrand, normalizeComingSoon, normalizeLinkedIn, normalizeOnePager, normalizeProject, normalizeSlide, sampleBrands, uid, type Gap } from "@/lib/toolkit/defaults";
 import { brandFromSignals, fileToDataUrl, imageLum, readPdf, sourceText } from "@/lib/toolkit/extract";
 import { googleFontsUrl, kitFonts } from "@/lib/toolkit/fonts";
+import { deleteKit, listKits, newKitId, saveKit, type KitRecord } from "@/lib/toolkit/library";
 import { kits, slideTypes, type Brand, type ComingSoon, type Item, type KitId, type LinkedIn, type LinkedInPost, type OnePager, type Project, type Slide, type SourceSignals, type Tone } from "@/lib/toolkit/types";
 import { Button } from "@/components/ui/Button";
 import { Meta, Section, Segmented, Select, SliderRow } from "@/components/ui/primitives";
 import { Shell } from "@/components/studio/Shell";
 import { useToolState } from "@/components/studio/kit";
-import { GapsCtx } from "./base";
+import { GapsCtx, Scaled } from "./base";
 import { slideTypeLabels } from "./deck";
 import { ExportKit } from "./ExportKit";
 import { ColorField, Field, ItemsEditor, type ItemShape } from "./fields";
@@ -19,7 +20,6 @@ import { kitPages, type Page } from "./pages";
 import { Start, type Run, type Step } from "./Start";
 
 const TOOL = { name: "Stealth Support Toolkit", code: "EXP—08" };
-const DRAFT_KEY = "sicklab.toolkit.draft";
 const START = newProject(emptyBrand);
 
 const itemShapes: Partial<Record<Slide["type"], { shape: ItemShape; max: number; title: string }>> = {
@@ -39,26 +39,6 @@ const itemShapes: Partial<Record<Slide["type"], { shape: ItemShape; max: number;
 const noteLabel: Partial<Record<Slide["type"], string>> = { cover: "Presenter line", competition: "Axes · x | y", quote: "Attribution" };
 
 type Source = { kind: "pdf"; file: File } | { kind: "website"; url: string } | { kind: "describe"; text: string };
-
-/* ─────────── a page drawn at full size, scaled to its box ─────────── */
-function Scaled({ w, h, children }: { w: number; h: number; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [s, setS] = useState(0);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const fit = () => setS(Math.min(el.clientWidth / w, el.clientHeight / h));
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [w, h]);
-  return (
-    <div ref={ref} className="absolute inset-0 overflow-hidden">
-      <div style={{ width: w, height: h, transform: `scale(${s})`, transformOrigin: "0 0", visibility: s ? "visible" : "hidden" }}>{children}</div>
-    </div>
-  );
-}
 
 function Thumb({ pg, active, gaps, onClick }: { pg: Page; active: boolean; gaps: number; onClick: () => void }) {
   const H = 78;
@@ -80,7 +60,7 @@ const step = (id: string, label: string): Step => ({ id, label, state: "wait" })
 const kitNoun: Record<KitId, string> = { deck: "pitch deck", onePager: "one-pager", comingSoon: "coming-soon page", linkedin: "LinkedIn kit" };
 
 export function ToolkitStudio() {
-  const { p, set, patch, history } = useToolState<Project>(START);
+  const { p, set, patch, load, history } = useToolState<Project>(START);
   const [view, setView] = useState<"start" | "studio">("start");
   const [run, setRun] = useState<Run>(null);
   const [lastSource, setLastSource] = useState<Source | null>(null);
@@ -95,8 +75,10 @@ export function ToolkitStudio() {
   const [exporting, setExporting] = useState(false);
   const [fontTick, setFontTick] = useState(0);
   const [dropOver, setDropOver] = useState(false);
-  const [hasKit, setHasKit] = useState(false);
-  const restored = useRef(false);
+  const [current, setCurrent] = useState<Omit<KitRecord, "project" | "updated"> | null>(null);
+  const [library, setLibrary] = useState<KitRecord[] | null>(null);
+  const saved = useRef<Project | null>(null);
+  const latest = useRef({ p, current });
   const logoInput = useRef<HTMLInputElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
 
@@ -114,36 +96,38 @@ export function ToolkitStudio() {
     return () => clearTimeout(t);
   }, [notice]);
 
-  /* restore + autosave: a saved kit opens straight in the studio */
+  /* library: every kit is kept in this browser; the tool always opens on the start screen */
   useEffect(() => {
-    if (restored.current) return;
-    restored.current = true;
-    // localStorage only exists in the browser; apply it after hydration
-    queueMicrotask(() => {
-      try {
-        const raw = localStorage.getItem(DRAFT_KEY);
-        if (!raw) return;
-        const proj = normalizeProject(JSON.parse(raw));
-        patch(proj);
-        setLanguage(proj.brand.language);
-        setHasKit(true);
-        setView("studio");
-      } catch {}
-    });
-  }, [patch]);
+    listKits()
+      .then(setLibrary)
+      .catch(() => setLibrary([]));
+  }, []);
+
+  const persist = useCallback(
+    (meta: Omit<KitRecord, "project" | "updated">, project: Project) => {
+      const rec: KitRecord = { ...meta, updated: Date.now(), project };
+      saved.current = project;
+      setLibrary((l) => [rec, ...(l ?? []).filter((r) => r.id !== rec.id)]);
+      saveKit(rec).catch(() => say("Couldn’t save this kit in the browser — export a brand file to keep it", "err"));
+    },
+    [say],
+  );
+  /** Save the open kit now if it has unsaved edits. */
+  const flush = useCallback(() => {
+    const { p: proj, current: meta } = latest.current;
+    if (meta && proj !== saved.current) persist(meta, proj);
+  }, [persist]);
+
   useEffect(() => {
-    if (!restored.current || !hasKit) return;
-    const t = setTimeout(() => {
-      try {
-        localStorage.setItem(DRAFT_KEY, JSON.stringify(p));
-      } catch {
-        try {
-          localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...p, brand: { ...p.brand, image: null } }));
-        } catch {}
-      }
-    }, 400);
+    latest.current = { p, current };
+    if (!current || p === saved.current) return;
+    const t = setTimeout(flush, 600);
     return () => clearTimeout(t);
-  }, [p, hasKit]);
+  }, [p, current, flush]);
+  useEffect(() => {
+    window.addEventListener("pagehide", flush);
+    return () => window.removeEventListener("pagehide", flush);
+  }, [flush]);
 
   /* AI availability */
   const refreshStatus = useCallback(() => {
@@ -231,21 +215,38 @@ export function ToolkitStudio() {
     }
   };
 
-  const enter = (proj: Project) => {
-    patch(proj);
-    setHasKit(true);
+  /** Open a kit in the studio. A kit without a record is new and is added to the library. */
+  const enter = (proj: Project, rec: { source: string } | KitRecord) => {
+    flush();
+    const meta = "id" in rec ? { id: rec.id, created: rec.created, source: rec.source } : { id: newKitId(), created: Date.now(), source: rec.source };
+    load(proj);
+    if ("id" in rec) saved.current = proj;
+    else persist(meta, proj);
+    latest.current = { p: proj, current: meta };
+    setCurrent(meta);
+    setLanguage(proj.brand.language);
     setSel({ kit: "deck", i: 0 });
     setRun(null);
     setView("studio");
   };
   const openFile = async (f: File) => {
     try {
-      const proj = normalizeProject(JSON.parse(await f.text()));
-      setLanguage(proj.brand.language);
-      enter(proj);
+      enter(normalizeProject(JSON.parse(await f.text())), { source: f.name });
     } catch {
       say("That file isn’t a brand file", "err");
     }
+  };
+  const removeKit = (id: string) => {
+    setLibrary((l) => (l ?? []).filter((r) => r.id !== id));
+    deleteKit(id).catch(() => say("Couldn’t delete that kit", "err"));
+    if (current?.id === id) {
+      setCurrent(null);
+      latest.current = { p, current: null };
+    }
+  };
+  const toStart = () => {
+    flush();
+    setView("start");
   };
 
   /* ─────────── AI ─────────── */
@@ -266,6 +267,7 @@ export function ToolkitStudio() {
 
   /** The whole pipeline: read the source → understand the brand → write the four kits. */
   const build = async (src: Source) => {
+    flush();
     setLastSource(src);
     setView("start");
     const label = src.kind === "pdf" ? src.file.name : src.kind === "website" ? src.url : "Your brief";
@@ -320,7 +322,7 @@ export function ToolkitStudio() {
     let proj: Project = { v: 1, brand: b, ...draftCopy(b) };
     if (!aiOn) {
       kits.forEach((k) => upd(k.id, "ok", "draft with gaps"));
-      return enter(proj);
+      return enter(proj, { source: label });
     }
     const failed: string[] = [];
     await Promise.all(
@@ -336,7 +338,7 @@ export function ToolkitStudio() {
         }
       }),
     );
-    enter(proj);
+    enter(proj, { source: label });
     if (failed.length) say(`${failed.join(", ")}: AI failed — kept a draft with gaps. Use “Rewrite” to retry.`, "err");
     else say("Kit ready — fill in the gaps listed on the right");
   };
@@ -399,13 +401,16 @@ export function ToolkitStudio() {
           onBrief={(text) => build({ kind: "describe", text })}
           onRetry={() => lastSource && build(lastSource)}
           onReset={() => setRun(null)}
-          onSample={() => enter(newProject(normalizeBrand({ ...sampleBrands[0], language })))}
+          onSample={() => enter(newProject(normalizeBrand({ ...sampleBrands[0], language })), { source: "Sample" })}
           onOpenFile={openFile}
           onUnlock={(pass) => {
             setPass(pass);
             refreshStatus();
           }}
-          onBack={hasKit ? () => setView("studio") : undefined}
+          library={library}
+          currentId={current?.id ?? null}
+          onOpenKit={(r) => (r.id === current?.id ? setView("studio") : enter(r.project, r))}
+          onDeleteKit={removeKit}
         />
         {notice && <Toast notice={notice} />}
       </>
@@ -511,8 +516,8 @@ export function ToolkitStudio() {
       </Section>
 
       <div className="px-4 py-4">
-        <Button variant="secondary" icon="plus" className="w-full" onClick={() => setView("start")}>
-          New kit from a brand book
+        <Button variant="secondary" icon="layers" className="w-full" onClick={toStart}>
+          All brand kits
         </Button>
       </div>
     </>

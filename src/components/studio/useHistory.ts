@@ -40,8 +40,15 @@ export function useHistory<T>(initial: T, limit = 100) {
     setH((s) => (s.future.length ? { past: [...s.past, s.present], present: s.future[0], future: s.future.slice(1) } : s));
   }, []);
 
+  /** Swap in a new value and forget all undo/redo steps. */
+  const replace = useCallback((value: T) => {
+    last.current.key = "";
+    setH({ past: [], present: value, future: [] });
+  }, []);
+
   return {
     state: h.present,
+    replace,
     set,
     undo,
     redo,

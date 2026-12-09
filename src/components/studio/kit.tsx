@@ -15,7 +15,7 @@ export function useToolState<P extends object>(defaults: P) {
   const set = useCallback(<K extends keyof P>(key: K, value: P[K]) => hset((s) => ({ ...s, [key]: value }), `p:${String(key)}`), [hset]);
   const patch = useCallback((v: Partial<P>) => hset((s) => ({ ...s, ...v })), [hset]);
   const reset = useCallback(() => hset(() => defaults), [hset, defaults]);
-  return { p: h.state, set, patch, history: { undo: h.undo, redo: h.redo, canUndo: h.canUndo, canRedo: h.canRedo, steps: h.steps, reset } };
+  return { p: h.state, set, patch, load: h.replace, history: { undo: h.undo, redo: h.redo, canUndo: h.canUndo, canRedo: h.canRedo, steps: h.steps, reset } };
 }
 
 /** Static canvas thumbnail rendered once from a draw function. */

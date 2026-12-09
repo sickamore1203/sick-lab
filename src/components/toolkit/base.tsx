@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { stack, weight } from "@/lib/toolkit/fonts";
 import { logoFilter, pageTheme, rgba, type PageTheme } from "@/lib/toolkit/theme";
 import type { Brand, Tone } from "@/lib/toolkit/types";
@@ -190,3 +190,23 @@ export const initials = (s: string) =>
     .slice(0, 2)
     .map((w) => w[0]?.toUpperCase())
     .join("");
+
+/* ─────────── a page drawn at full size, scaled to its box ─────────── */
+export function Scaled({ w, h, children }: { w: number; h: number; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [s, setS] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => setS(Math.min(el.clientWidth / w, el.clientHeight / h));
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [w, h]);
+  return (
+    <div ref={ref} className="absolute inset-0 overflow-hidden">
+      <div style={{ width: w, height: h, transform: `scale(${s})`, transformOrigin: "0 0", visibility: s ? "visible" : "hidden" }}>{children}</div>
+    </div>
+  );
+}

@@ -1,12 +1,17 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import type { AiStatus } from "@/lib/toolkit/client";
+import { gaps } from "@/lib/toolkit/defaults";
+import { googleFontsUrl } from "@/lib/toolkit/fonts";
+import type { KitRecord } from "@/lib/toolkit/library";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Meta, Segmented, Tag } from "@/components/ui/primitives";
 import { Logo } from "@/components/ui/lab";
+import { Scaled } from "./base";
+import { kitPages } from "./pages";
 
 export type StepState = "wait" | "run" | "ok" | "err";
 export type Step = { id: string; label: string; detail?: string; state: StepState };
@@ -36,7 +41,10 @@ export function Start({
   onUnlock,
   onRetry,
   onReset,
-  onBack,
+  library,
+  currentId,
+  onOpenKit,
+  onDeleteKit,
 }: {
   status: AiStatus | null;
   run: Run;
@@ -52,7 +60,10 @@ export function Start({
   onUnlock: (pass: string) => void;
   onRetry: () => void;
   onReset: () => void;
-  onBack?: () => void;
+  library: KitRecord[] | null;
+  currentId: string | null;
+  onOpenKit: (r: KitRecord) => void;
+  onDeleteKit: (id: string) => void;
 }) {
   const [mode, setMode] = useState<Mode>("pdf");
   const [over, setOver] = useState(false);
@@ -93,11 +104,6 @@ export function Start({
         <span className="text-title text-[15px]">Stealth Support Toolkit</span>
         <Tag tone="outline">EXP—08</Tag>
         <span className="flex-1" />
-        {onBack && !working && (
-          <Button variant="ghost" icon="layers" onClick={onBack}>
-            Back to my kit
-          </Button>
-        )}
         <Button variant="ghost" icon="folder" onClick={() => jsonInput.current?.click()} disabled={working}>
           Open brand file
         </Button>
@@ -108,7 +114,7 @@ export function Start({
       </header>
 
       <main className="bg-dots min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-[860px] flex-col gap-7 px-8 pt-14 pb-16">
+        <div className={cn("mx-auto flex w-full max-w-[860px] flex-col gap-7 px-8 pb-16", library?.length ? "pt-10" : "pt-14")}>
           <div className="flex flex-col gap-4">
             <Meta>Fig. 01 — New brand kit</Meta>
             <h1 className="text-title text-[52px] leading-[1.02] tracking-[-0.03em]">
@@ -126,7 +132,8 @@ export function Start({
               type="button"
               onClick={() => pdfInput.current?.click()}
               className={cn(
-                "crosshair group flex h-[280px] w-full flex-col items-center justify-center gap-4 border-2 border-dashed bg-surface/70 transition-colors",
+                "crosshair group flex w-full flex-col items-center justify-center gap-4 border-2 border-dashed bg-surface/70 transition-colors",
+                library?.length ? "h-[190px]" : "h-[280px]",
                 over ? "border-accent bg-surface" : "border-line hover:border-ink hover:bg-surface",
               )}
             >
@@ -233,19 +240,23 @@ export function Start({
             </div>
           )}
 
-          <div className="grid grid-cols-4 gap-3">
-            {kitsInfo.map((k) => (
-              <div key={k.name} className="flex flex-col gap-3 border border-line bg-surface/70 p-3">
-                <span className="flex h-12 items-center">
-                  <span className="block border border-ink/40 bg-bg" style={{ width: k.w * 1.6, height: k.h * 1.6 }} />
-                </span>
-                <span className="flex flex-col gap-0.5">
-                  <span className="text-[13px] text-ink">{k.name}</span>
-                  <Meta>{k.meta}</Meta>
-                </span>
-              </div>
-            ))}
-          </div>
+          {!working && library && library.length > 0 && <Library kits={library} currentId={currentId} onOpen={onOpenKit} onDelete={onDeleteKit} />}
+
+          {library?.length === 0 && (
+            <div className="grid grid-cols-4 gap-3">
+              {kitsInfo.map((k) => (
+                <div key={k.name} className="flex flex-col gap-3 border border-line bg-surface/70 p-3">
+                  <span className="flex h-12 items-center">
+                    <span className="block border border-ink/40 bg-bg" style={{ width: k.w * 1.6, height: k.h * 1.6 }} />
+                  </span>
+                  <span className="flex flex-col gap-0.5">
+                    <span className="text-[13px] text-ink">{k.name}</span>
+                    <Meta>{k.meta}</Meta>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </main>
     </div>
@@ -292,5 +303,95 @@ function Progress({ run, onRetry, onReset }: { run: NonNullable<Run>; onRetry: (
         </div>
       )}
     </div>
+  );
+}
+
+/* ─────────── saved kits ─────────── */
+const ago = (t: number) => {
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} h ago`;
+  const d = Math.round(h / 24);
+  if (d < 7) return `${d} d ago`;
+  return new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+};
+
+function Library({ kits, currentId, onOpen, onDelete }: { kits: KitRecord[]; currentId: string | null; onOpen: (r: KitRecord) => void; onDelete: (id: string) => void }) {
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  const fontUrl = useMemo(() => googleFontsUrl(kits.flatMap((k) => [k.project.brand.fonts.heading, k.project.brand.fonts.body])), [kits]);
+  useEffect(() => {
+    if (!fontUrl) return;
+    let link = document.getElementById("sicklab-library-fonts") as HTMLLinkElement | null;
+    if (!link) {
+      link = document.createElement("link");
+      link.id = "sicklab-library-fonts";
+      link.rel = "stylesheet";
+      document.head.appendChild(link);
+    }
+    link.href = fontUrl;
+    const bump = () => setTick((t) => t + 1);
+    link.addEventListener("load", bump);
+    return () => link?.removeEventListener("load", bump);
+  }, [fontUrl]);
+
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex items-baseline justify-between border-b border-line pb-2">
+        <span className="mono-label-lg text-ink">Your brand kits</span>
+        <Meta>{kits.length} saved in this browser</Meta>
+      </div>
+      <ul className="grid grid-cols-3 gap-4">
+        {kits.map((r) => {
+          const b = r.project.brand;
+          const cover = kitPages(r.project, "deck")[0];
+          const n = gaps(r.project).length;
+          return (
+            <li key={r.id} className="group relative flex flex-col gap-2">
+              <button type="button" onClick={() => onOpen(r)} aria-label={`Open ${b.name}`} className={cn("pointer-events-auto relative block overflow-hidden border bg-surface transition-colors", r.id === currentId ? "border-ink" : "border-line hover:border-ink")} style={{ aspectRatio: `${cover.w} / ${cover.h}` }}>
+                <span className="pointer-events-none">
+                  <Scaled key={tick} w={cover.w} h={cover.h}>
+                    {cover.node}
+                  </Scaled>
+                </span>
+              </button>
+              <div className="flex items-start gap-2">
+                <span className="mt-[3px] flex h-3 shrink-0">
+                  {(["primary", "secondary", "accent"] as const).map((k) => (
+                    <span key={k} className="block h-3 w-3 border border-ink/10" style={{ background: b.colors[k] }} />
+                  ))}
+                </span>
+                <button type="button" onClick={() => onOpen(r)} className="flex min-w-0 flex-1 flex-col text-left">
+                  <span className="truncate text-[14px] text-ink">{b.name}</span>
+                  <Meta className="truncate">
+                    {r.id === currentId && <span className="text-accent">Open · </span>}
+                    {ago(r.updated)}
+                    {r.source ? ` · ${r.source}` : ""}
+                  </Meta>
+                </button>
+                {n > 0 ? <Tag tone="outline">{n} to fill</Tag> : <Tag tone="ink">Ready</Tag>}
+              </div>
+              {confirm === r.id ? (
+                <div className="absolute top-2 right-2 flex items-center gap-1 border border-ink bg-surface px-2 py-1">
+                  <span className="text-[12px] text-ink">Delete?</span>
+                  <button type="button" onClick={() => onDelete(r.id)} className="px-1 text-[12px] text-accent underline underline-offset-2">
+                    Yes
+                  </button>
+                  <button type="button" onClick={() => setConfirm(null)} className="px-1 text-[12px] text-muted underline underline-offset-2">
+                    No
+                  </button>
+                </div>
+              ) : (
+                <button type="button" onClick={() => setConfirm(r.id)} title="Delete this kit" aria-label={`Delete ${b.name}`} className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center border border-line bg-surface text-muted opacity-0 transition-opacity group-hover:opacity-100 hover:border-ink hover:text-ink focus-visible:opacity-100">
+                  <Icon name="x" size={14} />
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
