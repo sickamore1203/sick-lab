@@ -283,11 +283,22 @@ export function ToolkitStudio() {
     flush();
     setLastSource(src);
     setView("start");
+    // the AI check starts when the page opens: a book dropped before it answers must wait for it, not skip the AI
+    // (and a check that failed or said "off" is asked once more: a cold server can miss the first one)
+    let live = status;
+    if (!live?.enabled || !live.ok) {
+      const again = await aiStatus().catch(() => null);
+      if (again) {
+        live = again;
+        setStatus(again);
+      }
+    }
+    const useAi = !!live?.enabled && live.ok;
     const label = src.kind === "pdf" ? src.file.name : src.kind === "website" ? src.url : "Your brief";
     const steps: Step[] = [
       step("read", src.kind === "pdf" ? "Reading the brand book" : src.kind === "website" ? "Reading the website" : "Reading your brief"),
-      step("brand", aiOn ? "Understanding the brand" : "Taking colours, fonts and logo"),
-      ...kits.map((k) => step(k.id, `${aiOn ? "Writing" : "Drafting"} the ${kitNoun[k.id]}`)),
+      step("brand", useAi ? "Understanding the brand" : "Taking colours, fonts and logo"),
+      ...kits.map((k) => step(k.id, `${useAi ? "Writing" : "Drafting"} the ${kitNoun[k.id]}`)),
     ];
     const upd = (id: string, state: Step["state"], detail?: string) => {
       const s = steps.find((x) => x.id === id)!;
@@ -318,7 +329,7 @@ export function ToolkitStudio() {
 
     // 2 · brand — the AI reads the text and, for a brand book, looks at the pages themselves
     upd("brand", "run");
-    if (aiOn) {
+    if (useAi) {
       try {
         const text = sourceText(sig, src.kind === "describe" ? `Brief from the user:\n${src.text}` : "");
         const r = await ai<{ brand: Omit<Partial<Brand>, "logo"> & { facts?: string; logos?: PageBox[]; visuals?: PageBox[] } }>({ action: "brand", brand: textBrand(b), source: text, pages: fitShots(sig?.shots) });
@@ -359,7 +370,7 @@ export function ToolkitStudio() {
 
     // 3 · kits — local draft first, AI copy replaces it kit by kit
     let proj: Project = { v: 1, brand: b, ...draftCopy(b) };
-    if (!aiOn) {
+    if (!useAi) {
       kits.forEach((k) => upd(k.id, "ok", "draft with gaps"));
       return enter(proj, { source: label });
     }
