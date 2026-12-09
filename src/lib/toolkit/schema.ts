@@ -39,8 +39,12 @@ export const BrandOut = z.object({
   }),
   fonts: z.object({ heading: z.enum(fontNames), body: z.enum(fontNames) }),
   surface: z.enum(["flat", "gradient"]).describe("gradient when the brand's own surfaces (covers, hero, brand moments) are a gradient running from the primary colour into the dark ink colour; flat otherwise"),
-  logo: region.describe("Where the cleanest full logo (symbol + wordmark as a lockup, or the wordmark alone) appears on a plain flat background, with generous empty margin around it but no other element inside the box; page 0 if none"),
-  visual: region.describe("Where the brand's key visual appears best on its own: its signature illustration, 3D object, graphic element or hero image, without text, logos, captions or UI around it; prefer an instance on a plain background; page 0 if none"),
+  logos: z
+    .array(region)
+    .describe("Up to 3 places where the full logo (symbol + wordmark as a lockup, or the wordmark alone) appears, best first: a primary-logo showcase on a plain white or light background beats one on a gradient, photo or busy panel. Each box surrounds the whole logo with some empty margin and holds nothing else. Empty array if no page shows the logo"),
+  visuals: z
+    .array(region)
+    .describe("Up to 3 places where the brand's key visual appears on its own, best first: its signature illustration, 3D object, graphic element or hero image, ideally standing alone on a plain background. Each box surrounds the whole object (never cut through it) and holds no text, logo, caption or UI. Empty array if none"),
 });
 
 export const SlideOut = z.object({

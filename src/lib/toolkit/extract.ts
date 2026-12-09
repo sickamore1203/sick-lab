@@ -307,11 +307,13 @@ export async function cropPdf(file: File, box: PageBox, kind: "logo" | "visual")
     if (box.page < 1 || box.page > doc.numPages) return null;
     const page = await doc.getPage(box.page);
     const base = page.getViewport({ scale: 1 });
-    const pad = kind === "logo" ? 12 : 0;
-    const x0 = Math.max(0, (box.x - pad) / 1000) * base.width;
-    const y0 = Math.max(0, (box.y - pad) / 1000) * base.height;
-    const x1 = Math.min(1, (box.x + box.w + pad) / 1000) * base.width;
-    const y1 = Math.min(1, (box.y + box.h + pad) / 1000) * base.height;
+    // the AI's box is approximate: snap it to the whole artwork it points at
+    const fit = await snapBox(page, box, kind);
+    const pad = Math.max(fit.x1 - fit.x0, fit.y1 - fit.y0) * (kind === "logo" ? 0.06 : 0.03);
+    const x0 = Math.max(0, fit.x0 - pad) * base.width;
+    const y0 = Math.max(0, fit.y0 - pad) * base.height;
+    const x1 = Math.min(1, fit.x1 + pad) * base.width;
+    const y1 = Math.min(1, fit.y1 + pad) * base.height;
     if (x1 - x0 < 4 || y1 - y0 < 4) return null;
     const scale = Math.min(8, Math.max(1, (kind === "logo" ? 1400 : 1800) / Math.max(x1 - x0, y1 - y0)));
     const vp = page.getViewport({ scale, offsetX: -x0 * scale, offsetY: -y0 * scale });
@@ -325,6 +327,119 @@ export async function cropPdf(file: File, box: PageBox, kind: "logo" | "visual")
   } finally {
     await task.destroy();
   }
+}
+
+/**
+ * Turn a rough box into the bounds of the artwork it points at, as fractions of the page. The page is
+ * split into shapes that stand out from the background around the box; every shape the box touches
+ * is kept whole (so a box that cuts an object in half still gets all of it), then nearby parts of the
+ * same artwork join in: large pieces for an illustration, the letters beside a symbol for a logo.
+ * Captions, labels and panels stay out. Falls back to the box itself when the background isn't plain.
+ */
+async function snapBox(page: Awaited<ReturnType<Awaited<ReturnType<typeof openPdf>>["doc"]["getPage"]>>, box: PageBox, kind: "logo" | "visual") {
+  const asIs = { x0: box.x / 1000, y0: box.y / 1000, x1: (box.x + box.w) / 1000, y1: (box.y + box.h) / 1000 };
+  const base = page.getViewport({ scale: 1 });
+  const s = 1200 / Math.max(base.width, base.height);
+  const canvas = document.createElement("canvas");
+  const W = (canvas.width = Math.round(base.width * s));
+  const H = (canvas.height = Math.round(base.height * s));
+  await page.render({ canvas, viewport: page.getViewport({ scale: s }) }).promise;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  const d = ctx.getImageData(0, 0, W, H).data;
+  const clampX = (v: number) => Math.max(0, Math.min(W - 1, Math.round(v)));
+  const clampY = (v: number) => Math.max(0, Math.min(H - 1, Math.round(v)));
+  const bx0 = clampX(asIs.x0 * W);
+  const by0 = clampY(asIs.y0 * H);
+  const bx1 = clampX(asIs.x1 * W);
+  const by1 = clampY(asIs.y1 * H);
+  if (bx1 - bx0 < 3 || by1 - by0 < 3) return asIs;
+  // the background: what most of a ring just around the box shares
+  const m = Math.round(Math.max(bx1 - bx0, by1 - by0) * 0.04) + 2;
+  const rx0 = clampX(bx0 - m);
+  const ry0 = clampY(by0 - m);
+  const rx1 = clampX(bx1 + m);
+  const ry1 = clampY(by1 + m);
+  const ring = ctx.getImageData(rx0, ry0, rx1 - rx0 + 1, ry1 - ry0 + 1);
+  const { rgb, share } = borderColor(ring.data, ring.width, ring.height);
+  if (share < 0.5) return asIs;
+  const fg = new Uint8Array(W * H);
+  for (let p = 0; p < W * H; p++) fg[p] = Math.hypot(d[p * 4] - rgb[0], d[p * 4 + 1] - rgb[1], d[p * 4 + 2] - rgb[2]) > 26 ? 1 : 0;
+  // connected shapes (8-neighbour), with their bounds, size and how much of them lies in the box
+  const label = new Int32Array(W * H).fill(-1);
+  const parts: { x0: number; y0: number; x1: number; y1: number; n: number; inBox: number }[] = [];
+  const stack: number[] = [];
+  for (let p0 = 0; p0 < W * H; p0++) {
+    if (!fg[p0] || label[p0] >= 0) continue;
+    const c = { x0: W, y0: H, x1: 0, y1: 0, n: 0, inBox: 0 };
+    const id = parts.length;
+    label[p0] = id;
+    stack.push(p0);
+    while (stack.length) {
+      const p = stack.pop()!;
+      const x = p % W;
+      const y = (p - x) / W;
+      c.n++;
+      if (x >= bx0 && x <= bx1 && y >= by0 && y <= by1) c.inBox++;
+      if (x < c.x0) c.x0 = x;
+      if (x > c.x1) c.x1 = x;
+      if (y < c.y0) c.y0 = y;
+      if (y > c.y1) c.y1 = y;
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+          const q = ny * W + nx;
+          if (fg[q] && label[q] < 0) {
+            label[q] = id;
+            stack.push(q);
+          }
+        }
+    }
+    parts.push(c);
+  }
+  const boxArea = (bx1 - bx0 + 1) * (by1 - by0 + 1);
+  const area = (c: { x0: number; y0: number; x1: number; y1: number }) => (c.x1 - c.x0 + 1) * (c.y1 - c.y0 + 1);
+  // a panel or frame that merely overlaps the box is not the artwork
+  const isBackdrop = (c: (typeof parts)[number]) => area(c) > W * H * 0.6 || (area(c) > boxArea * 4 && c.inBox < c.n * 0.08);
+  const chosen = new Set<number>();
+  parts.forEach((c, i) => {
+    if (c.inBox >= Math.max(4, boxArea * 0.0015) && !isBackdrop(c)) chosen.add(i);
+  });
+  if (!chosen.size) return asIs;
+  const union = () => {
+    const u = { x0: W, y0: H, x1: 0, y1: 0, n: 0 };
+    for (const i of chosen) {
+      const c = parts[i];
+      u.x0 = Math.min(u.x0, c.x0);
+      u.y0 = Math.min(u.y0, c.y0);
+      u.x1 = Math.max(u.x1, c.x1);
+      u.y1 = Math.max(u.y1, c.y1);
+      u.n = Math.max(u.n, c.n);
+    }
+    return u;
+  };
+  const gap = (a: { x0: number; y0: number; x1: number; y1: number }, b: { x0: number; y0: number; x1: number; y1: number }) =>
+    Math.max(0, a.x0 - b.x1, b.x0 - a.x1, a.y0 - b.y1, b.y0 - a.y1);
+  for (let grew = true, rounds = 0; grew && rounds < 8; rounds++) {
+    grew = false;
+    const u = union();
+    const uh = u.y1 - u.y0 + 1;
+    parts.forEach((c, i) => {
+      if (chosen.has(i) || isBackdrop(c) || c.n < 3) return;
+      const joins =
+        kind === "visual"
+          ? c.n >= u.n * 0.12 && gap(c, u) <= Math.max(W, H) * 0.05
+          : // letters beside the symbol: same line, close by, not taller than the lockup
+            Math.min(c.y1, u.y1) - Math.max(c.y0, u.y0) >= (c.y1 - c.y0 + 1) * 0.6 && gap(c, u) <= uh * 0.6 && c.y1 - c.y0 <= uh * 1.3;
+      if (joins) {
+        chosen.add(i);
+        grew = true;
+      }
+    });
+  }
+  const u = union();
+  return { x0: u.x0 / W, y0: u.y0 / H, x1: (u.x1 + 1) / W, y1: (u.y1 + 1) / H };
 }
 
 /** The colour most of the border shares, and how much of the border it covers. */
@@ -397,6 +512,7 @@ function cutVisual(canvas: HTMLCanvasElement) {
   const { rgb, share } = borderColor(d, w, h);
   // not on a plain background (a photo, a full-bleed render): keep it as a picture
   if (share < 0.75) return finish(ctx, img, 1600, false);
+  const orig = new Uint8ClampedArray(d);
   const dist = (p: number) => Math.hypot(d[p * 4] - rgb[0], d[p * 4 + 1] - rgb[1], d[p * 4 + 2] - rgb[2]);
   // flood the background in from the edges
   const bg = new Uint8Array(w * h);
@@ -423,6 +539,11 @@ function cutVisual(canvas: HTMLCanvasElement) {
     if (p >= w) seed(p - w);
     if (p < w * (h - 1)) seed(p + w);
   }
+  if (cutByFrame(bg, w, h)) {
+    // the object runs into a panel edge (a cropped hero shot): a cut-out would show the straight cut, keep the picture
+    d.set(orig);
+    return finish(ctx, img, 1600, false);
+  }
   for (let p = 0; p < w * h; p++) {
     if (bg[p]) d[p * 4 + 3] = 0;
     else {
@@ -433,6 +554,41 @@ function cutVisual(canvas: HTMLCanvasElement) {
     }
   }
   return finish(ctx, img, 1600, true);
+}
+
+/** True when the artwork meets the edge of its own bounds along a long straight run, i.e. a frame cuts it. */
+function cutByFrame(bg: Uint8Array, w: number, h: number) {
+  let x0 = w;
+  let y0 = h;
+  let x1 = -1;
+  let y1 = -1;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++)
+      if (!bg[y * w + x]) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+  if (x1 < 0) return false;
+  const run = (n: number, at: (i: number) => boolean) => {
+    let best = 0;
+    let cur = 0;
+    for (let i = 0; i < n; i++) {
+      cur = at(i) ? cur + 1 : 0;
+      best = Math.max(best, cur);
+    }
+    return best / n;
+  };
+  const bw = x1 - x0 + 1;
+  const bh = y1 - y0 + 1;
+  const edges = [
+    run(bw, (i) => !bg[y0 * w + x0 + i]),
+    run(bw, (i) => !bg[y1 * w + x0 + i]),
+    run(bh, (i) => !bg[(y0 + i) * w + x0]),
+    run(bh, (i) => !bg[(y0 + i) * w + x1]),
+  ];
+  return Math.max(...edges) > 0.3;
 }
 
 /** Trim to the visible pixels, scale down and encode small enough to store. */

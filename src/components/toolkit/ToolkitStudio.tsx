@@ -321,16 +321,33 @@ export function ToolkitStudio() {
     if (aiOn) {
       try {
         const text = sourceText(sig, src.kind === "describe" ? `Brief from the user:\n${src.text}` : "");
-        const r = await ai<{ brand: Omit<Partial<Brand>, "logo"> & { facts?: string; logo?: PageBox; visual?: PageBox } }>({ action: "brand", brand: textBrand(b), source: text, pages: fitShots(sig?.shots) });
-        const { logo: logoAt, visual: visualAt, facts: rawFacts, ...found } = r.brand;
+        const r = await ai<{ brand: Omit<Partial<Brand>, "logo"> & { facts?: string; logos?: PageBox[]; visuals?: PageBox[] } }>({ action: "brand", brand: textBrand(b), source: text, pages: fitShots(sig?.shots) });
+        const { logos: logoAt, visuals: visualAt, facts: rawFacts, ...found } = r.brand;
         const facts = (rawFacts ?? "").trim();
         const merged = [notes.trim(), facts].filter(Boolean).join("\n");
         b = normalizeBrand({ ...b, ...found, notes: merged, logo: b.logo, logoLum: b.logoLum, image: b.image, imageCutout: b.imageCutout, language, website: b.website || found.website, mark: undefined });
         // lift the logo and the key visual out of the pages the AI pointed at
         if (src.kind === "pdf") {
           upd("brand", "run", "Cutting out the logo and key visual");
-          const usable = (x?: PageBox) => !!x && x.page > 0 && x.w > 5 && x.h > 5;
-          const [lg, vis] = await Promise.all([!b.logo && usable(logoAt) ? cropPdf(src.file, logoAt!, "logo") : null, !b.image && usable(visualAt) ? cropPdf(src.file, visualAt!, "visual") : null]);
+          const usable = (xs?: PageBox[]) => (Array.isArray(xs) ? xs : []).filter((x) => x && x.page > 0 && x.w > 5 && x.h > 5).slice(0, 3);
+          // try the AI's places in turn: the first clean logo wins; for the visual, a cut-out beats a framed picture
+          const firstLogo = async () => {
+            for (const at of usable(logoAt)) {
+              const got = await cropPdf(src.file, at, "logo");
+              if (got) return got;
+            }
+            return null;
+          };
+          const bestVisual = async () => {
+            let picture: Awaited<ReturnType<typeof cropPdf>> = null;
+            for (const at of usable(visualAt)) {
+              const got = await cropPdf(src.file, at, "visual");
+              if (got?.cutout) return got;
+              picture ??= got;
+            }
+            return picture;
+          };
+          const [lg, vis] = await Promise.all([b.logo ? null : firstLogo(), b.image ? null : bestVisual()]);
           if (lg) b = { ...b, logo: lg.url, logoLum: await imageLum(lg.url) };
           if (vis) b = { ...b, image: vis.url, imageCutout: vis.cutout };
         }
