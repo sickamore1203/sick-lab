@@ -8,7 +8,7 @@ export const categories: { value: Category; label: string; swatch: string }[] = 
   { value: "layout", label: "Layout", swatch: "var(--ink)" },
 ];
 
-export type ToolId = "lightrails" | "linerails" | "ascii" | "logo-grid" | "inflate" | "ad-banner" | "toolkit";
+export type ToolId = "lightrails" | "linerails" | "ascii" | "logo-grid" | "inflate" | "ad-banner" | "gradients";
 
 export type Tool = {
   id: ToolId;
@@ -101,16 +101,16 @@ export const tools: Tool[] = [
     beta: true,
   },
   {
-    id: "toolkit",
-    no: 8,
-    name: "Stealth Support Toolkit",
-    code: "EXP—08",
-    href: "/toolkit",
+    id: "gradients",
+    no: 9,
+    name: "Gradient Studio",
+    code: "EXP—09",
+    href: "/gradients",
     live: true,
-    tag: "Layout",
-    categories: ["layout", "typography"],
-    description: "Brand in, launch kit out: pitch deck, one-pager, coming-soon page and LinkedIn kit — written by AI, with every unknown fact left as a gap to fill.",
-    exports: ["PDF", "PPTX", "HTML"],
+    tag: "Generative",
+    categories: ["generative", "motion"],
+    description: "Premium mesh, aurora, silk and glow gradients. Drag colour points, warp and animate, export 4K stills, looping video or CSS.",
+    exports: ["PNG", "MP4", "CSS"],
     beta: true,
   },
 ];
@@ -123,5 +123,5 @@ export const seedUsage: Record<ToolId, { opens: number; last: number }> = {
   "logo-grid": { opens: 154, last: 3 },
   inflate: { opens: 307, last: 1 },
   "ad-banner": { opens: 64, last: 7 },
-  toolkit: { opens: 12, last: 8 },
+  gradients: { opens: 18, last: 9 },
 };
