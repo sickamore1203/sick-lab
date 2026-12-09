@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn, pad } from "@/lib/cn";
 import { ai, aiStatus, ApiError, readSite, setPass, textBrand, type AiStatus } from "@/lib/toolkit/client";
-import { draftCopy, gaps as findGaps, newProject, normalizeBrand, normalizeComingSoon, normalizeLinkedIn, normalizeOnePager, normalizeProject, normalizeSlide, sampleBrands, uid, type Gap } from "@/lib/toolkit/defaults";
+import { draftCopy, emptyBrand, gaps as findGaps, newProject, normalizeBrand, normalizeComingSoon, normalizeLinkedIn, normalizeOnePager, normalizeProject, normalizeSlide, sampleBrands, uid, type Gap } from "@/lib/toolkit/defaults";
 import { brandFromSignals, fileToDataUrl, imageLum, readPdf, sourceText } from "@/lib/toolkit/extract";
 import { googleFontsUrl, kitFonts } from "@/lib/toolkit/fonts";
 import { kits, slideTypes, type Brand, type ComingSoon, type Item, type KitId, type LinkedIn, type LinkedInPost, type OnePager, type Project, type Slide, type SourceSignals, type Tone } from "@/lib/toolkit/types";
 import { Button } from "@/components/ui/Button";
-import { Meta, Section, Segmented, Select, SliderRow, Tag } from "@/components/ui/primitives";
+import { Meta, Section, Segmented, Select, SliderRow } from "@/components/ui/primitives";
 import { Shell } from "@/components/studio/Shell";
 import { useToolState } from "@/components/studio/kit";
 import { GapsCtx } from "./base";
@@ -16,10 +16,11 @@ import { slideTypeLabels } from "./deck";
 import { ExportKit } from "./ExportKit";
 import { ColorField, Field, ItemsEditor, type ItemShape } from "./fields";
 import { kitPages, type Page } from "./pages";
+import { Start, type Run, type Step } from "./Start";
 
 const TOOL = { name: "Stealth Support Toolkit", code: "EXP—08" };
 const DRAFT_KEY = "sicklab.toolkit.draft";
-const START = newProject(sampleBrands[0]);
+const START = newProject(emptyBrand);
 
 const itemShapes: Partial<Record<Slide["type"], { shape: ItemShape; max: number; title: string }>> = {
   agenda: { shape: { label: "Section" }, max: 6, title: "Sections" },
@@ -37,8 +38,7 @@ const itemShapes: Partial<Record<Slide["type"], { shape: ItemShape; max: number;
 };
 const noteLabel: Partial<Record<Slide["type"], string>> = { cover: "Presenter line", competition: "Axes · x | y", quote: "Attribution" };
 
-type Source = "website" | "pdf" | "describe";
-type Busy = { label: string; kits?: Partial<Record<KitId, "run" | "ok" | "err">> } | null;
+type Source = { kind: "pdf"; file: File } | { kind: "website"; url: string } | { kind: "describe"; text: string };
 
 /* ─────────── a page drawn at full size, scaled to its box ─────────── */
 function Scaled({ w, h, children }: { w: number; h: number; children: ReactNode }) {
@@ -76,27 +76,29 @@ function Thumb({ pg, active, gaps, onClick }: { pg: Page; active: boolean; gaps:
   );
 }
 
+const step = (id: string, label: string): Step => ({ id, label, state: "wait" });
+const kitNoun: Record<KitId, string> = { deck: "pitch deck", onePager: "one-pager", comingSoon: "coming-soon page", linkedin: "LinkedIn kit" };
+
 export function ToolkitStudio() {
   const { p, set, patch, history } = useToolState<Project>(START);
+  const [view, setView] = useState<"start" | "studio">("start");
+  const [run, setRun] = useState<Run>(null);
+  const [lastSource, setLastSource] = useState<Source | null>(null);
+  const [language, setLanguage] = useState<"English" | "Vietnamese">("English");
+  const [notes, setNotes] = useState("");
   const [sel, setSel] = useState<{ kit: KitId; i: number }>({ kit: "deck", i: 0 });
   const [status, setStatus] = useState<AiStatus | null>(null);
-  const [pass, setPassInput] = useState("");
-  const [source, setSource] = useState<Source>("website");
-  const [url, setUrl] = useState("");
-  const [pdf, setPdf] = useState<File | null>(null);
-  const [brief, setBrief] = useState("");
-  const [signals, setSignals] = useState<SourceSignals | null>(null);
-  const [busy, setBusy] = useState<Busy>(null);
+  const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; tone: "ok" | "err" } | null>(null);
   const [instruction, setInstruction] = useState("");
   const [showGaps, setShowGaps] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [fontTick, setFontTick] = useState(0);
+  const [dropOver, setDropOver] = useState(false);
+  const [hasKit, setHasKit] = useState(false);
   const restored = useRef(false);
-  const pdfInput = useRef<HTMLInputElement>(null);
   const logoInput = useRef<HTMLInputElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
-  const jsonInput = useRef<HTMLInputElement>(null);
 
   const brand = p.brand;
   const pages = useMemo(() => kitPages(p, sel.kit), [p, sel.kit]);
@@ -112,17 +114,25 @@ export function ToolkitStudio() {
     return () => clearTimeout(t);
   }, [notice]);
 
-  /* restore + autosave */
+  /* restore + autosave: a saved kit opens straight in the studio */
   useEffect(() => {
     if (restored.current) return;
     restored.current = true;
-    try {
-      const raw = localStorage.getItem(DRAFT_KEY);
-      if (raw) patch(normalizeProject(JSON.parse(raw)));
-    } catch {}
+    // localStorage only exists in the browser; apply it after hydration
+    queueMicrotask(() => {
+      try {
+        const raw = localStorage.getItem(DRAFT_KEY);
+        if (!raw) return;
+        const proj = normalizeProject(JSON.parse(raw));
+        patch(proj);
+        setLanguage(proj.brand.language);
+        setHasKit(true);
+        setView("studio");
+      } catch {}
+    });
   }, [patch]);
   useEffect(() => {
-    if (!restored.current) return;
+    if (!restored.current || !hasKit) return;
     const t = setTimeout(() => {
       try {
         localStorage.setItem(DRAFT_KEY, JSON.stringify(p));
@@ -133,7 +143,7 @@ export function ToolkitStudio() {
       }
     }, 400);
     return () => clearTimeout(t);
-  }, [p]);
+  }, [p, hasKit]);
 
   /* AI availability */
   const refreshStatus = useCallback(() => {
@@ -172,7 +182,6 @@ export function ToolkitStudio() {
   const setCs = (v: Partial<ComingSoon>) => set("comingSoon", { ...p.comingSoon, ...v });
   const setLi = (v: Partial<LinkedIn>) => set("linkedin", { ...p.linkedin, ...v });
   const setPost = (k: "announce" | "stat" | "quote", v: Partial<LinkedInPost>) => set("linkedin", { ...p.linkedin, [k]: { ...p.linkedin[k], ...v } });
-
   const go = (kit: KitId, idx = 0) => setSel({ kit, i: idx });
 
   const moveSlide = (from: number, to: number) => {
@@ -204,13 +213,11 @@ export function ToolkitStudio() {
     setSel({ kit: "deck", i: i + 1 });
   };
 
-  /* ─────────── uploads ─────────── */
   const uploadLogo = async (f?: File | null) => {
     if (!f) return;
     try {
       const logo = await fileToDataUrl(f, 800);
       setBrand({ logo, logoLum: await imageLum(logo) });
-      say("Logo added");
     } catch {
       say("That image can’t be read", "err");
     }
@@ -219,69 +226,35 @@ export function ToolkitStudio() {
     if (!f) return;
     try {
       setBrand({ image: await fileToDataUrl(f, 1800) });
-      say("Image added");
     } catch {
       say("That image can’t be read", "err");
     }
   };
-  const importJson = async (f?: File | null) => {
-    if (!f) return;
+
+  const enter = (proj: Project) => {
+    patch(proj);
+    setHasKit(true);
+    setSel({ kit: "deck", i: 0 });
+    setRun(null);
+    setView("studio");
+  };
+  const openFile = async (f: File) => {
     try {
       const proj = normalizeProject(JSON.parse(await f.text()));
-      patch(proj);
-      setSel({ kit: "deck", i: 0 });
-      say(`Loaded ${proj.brand.name}`);
+      setLanguage(proj.brand.language);
+      enter(proj);
     } catch {
       say("That file isn’t a brand file", "err");
     }
   };
 
   /* ─────────── AI ─────────── */
-  const aiError = (e: unknown) => {
+  const errText = (e: unknown) => {
     if (e instanceof ApiError && e.code === "locked") refreshStatus();
     return e instanceof Error ? e.message : "Something went wrong";
   };
 
-  /** Read the chosen source, build the brand (heuristics, then AI if on), then write all four kits. */
-  const build = async (writeKits: boolean) => {
-    let b = brand;
-    let sig = signals;
-    try {
-      if (source === "website") {
-        if (!url.trim()) throw new Error("Add a website address first");
-        setBusy({ label: "Reading website…" });
-        sig = await readSite(url.trim());
-        b = brandFromSignals(sig, b);
-      } else if (source === "pdf") {
-        if (!pdf) throw new Error("Choose a brand book PDF first");
-        sig = await readPdf(pdf, (m) => setBusy({ label: m }));
-        b = brandFromSignals(sig, b);
-      } else {
-        if (!brief.trim()) throw new Error("Describe the brand first");
-        sig = null;
-        if (!aiOn) b = normalizeBrand({ ...b, description: brief.trim() });
-      }
-      setSignals(sig);
-      if (b.logo && b.logo !== brand.logo) b = { ...b, logoLum: await imageLum(b.logo) };
-      if (aiOn) {
-        setBusy({ label: "AI is reading the brand…" });
-        const src = sourceText(sig, source === "describe" ? `Brief from the user:\n${brief.trim()}` : "");
-        const r = await ai<{ brand: Partial<Brand> & { facts?: string } }>({ action: "brand", brand: textBrand(b), source: src });
-        const facts = (r.brand.facts ?? "").trim();
-        const notes = facts && !b.notes.includes(facts.slice(0, 40)) ? [b.notes.trim(), facts].filter(Boolean).join("\n") : b.notes;
-        b = normalizeBrand({ ...b, ...r.brand, notes, logo: b.logo, logoLum: b.logoLum, image: b.image, language: b.language, website: b.website || r.brand.website, mark: undefined });
-      }
-      set("brand", b);
-      say(`Brand ready · ${b.name}`);
-      if (writeKits) await writeAll(b);
-      else setBusy(null);
-    } catch (e) {
-      setBusy(null);
-      say(aiError(e), "err");
-    }
-  };
-
-  const applyKit = (kit: KitId, content: unknown, into: Project) => {
+  const applyKit = (kit: KitId, content: unknown, into: Project): Project => {
     if (kit === "deck") {
       const slides = (content as { slides?: unknown[] }).slides ?? [];
       return { ...into, deck: slides.length ? slides.slice(0, 20).map(normalizeSlide) : into.deck };
@@ -291,51 +264,97 @@ export function ToolkitStudio() {
     return { ...into, linkedin: normalizeLinkedIn(content) };
   };
 
-  const writeAll = async (b: Brand) => {
-    if (!aiOn) {
-      patch({ brand: b, ...draftCopy(b) });
-      setBusy(null);
-      setSel({ kit: "deck", i: 0 });
-      return say("Draft written from the brand form — AI is off, so facts are left as gaps");
+  /** The whole pipeline: read the source → understand the brand → write the four kits. */
+  const build = async (src: Source) => {
+    setLastSource(src);
+    setView("start");
+    const label = src.kind === "pdf" ? src.file.name : src.kind === "website" ? src.url : "Your brief";
+    const steps: Step[] = [
+      step("read", src.kind === "pdf" ? "Reading the brand book" : src.kind === "website" ? "Reading the website" : "Reading your brief"),
+      step("brand", aiOn ? "Understanding the brand" : "Taking colours, fonts and logo"),
+      ...kits.map((k) => step(k.id, `${aiOn ? "Writing" : "Drafting"} the ${kitNoun[k.id]}`)),
+    ];
+    const upd = (id: string, state: Step["state"], detail?: string) => {
+      const s = steps.find((x) => x.id === id)!;
+      s.state = state;
+      s.detail = detail;
+      setRun({ source: label, steps: steps.map((x) => ({ ...x })) });
+    };
+    const fail = (id: string, e: unknown) => {
+      upd(id, "err");
+      setRun({ source: label, steps: steps.map((x) => ({ ...x })), error: errText(e) });
+    };
+
+    // 1 · read
+    let b: Brand = normalizeBrand({ ...emptyBrand, name: "", language, notes });
+    let sig: SourceSignals | null = null;
+    upd("read", "run");
+    try {
+      if (src.kind === "pdf") sig = await readPdf(src.file, (m) => upd("read", "run", m.replace("Reading ", "")));
+      else if (src.kind === "website") sig = await readSite(src.url);
+      if (sig) {
+        b = { ...brandFromSignals(sig, b), notes, language };
+        if (b.logo) b = { ...b, logoLum: await imageLum(b.logo) };
+      }
+      upd("read", "ok", sig ? `${sig.colors.length} colours · ${sig.fonts.length} fonts${sig.logo ? " · logo" : ""}` : undefined);
+    } catch (e) {
+      return fail("read", e);
     }
-    const state: NonNullable<Busy>["kits"] = { deck: "run", onePager: "run", comingSoon: "run", linkedin: "run" };
-    setBusy({ label: "AI is writing the kits…", kits: { ...state } });
-    let acc: Project = { ...p, brand: b };
+
+    // 2 · brand
+    upd("brand", "run");
+    if (aiOn) {
+      try {
+        const text = sourceText(sig, src.kind === "describe" ? `Brief from the user:\n${src.text}` : "");
+        const r = await ai<{ brand: Partial<Brand> & { facts?: string } }>({ action: "brand", brand: textBrand(b), source: text });
+        const facts = (r.brand.facts ?? "").trim();
+        const merged = [notes.trim(), facts].filter(Boolean).join("\n");
+        b = normalizeBrand({ ...b, ...r.brand, notes: merged, logo: b.logo, logoLum: b.logoLum, image: b.image, language, website: b.website || r.brand.website, mark: undefined });
+      } catch (e) {
+        return fail("brand", e);
+      }
+    }
+    upd("brand", "ok", b.name);
+
+    // 3 · kits — local draft first, AI copy replaces it kit by kit
+    let proj: Project = { v: 1, brand: b, ...draftCopy(b) };
+    if (!aiOn) {
+      kits.forEach((k) => upd(k.id, "ok", "draft with gaps"));
+      return enter(proj);
+    }
     const failed: string[] = [];
     await Promise.all(
       kits.map(async (k) => {
+        upd(k.id, "run");
         try {
           const r = await ai<{ content: unknown }>({ action: "copy", kit: k.id, brand: textBrand(b) });
-          acc = applyKit(k.id, r.content, acc);
-          patch({ [k.id]: acc[k.id] } as Partial<Project>);
-          state[k.id] = "ok";
+          proj = applyKit(k.id, r.content, proj);
+          upd(k.id, "ok", k.id === "deck" ? `${proj.deck.length} slides` : undefined);
         } catch (e) {
-          state[k.id] = "err";
-          failed.push(`${k.short}: ${aiError(e)}`);
+          failed.push(k.short);
+          upd(k.id, "err", errText(e));
         }
-        setBusy({ label: "AI is writing the kits…", kits: { ...state } });
       }),
     );
-    setBusy(null);
-    setSel((s) => ({ ...s, i: 0 }));
-    if (failed.length) say(failed.join(" · "), "err");
-    else say("All four kits written — check “To fill in”");
+    enter(proj);
+    if (failed.length) say(`${failed.join(", ")}: AI failed — kept a draft with gaps. Use “Rewrite” to retry.`, "err");
+    else say("Kit ready — fill in the gaps listed on the right");
   };
 
   const writeKit = async () => {
     if (!aiOn) {
       const d = draftCopy(brand);
       patch({ [sel.kit]: d[sel.kit] } as Partial<Project>);
-      return say("Draft reset from the brand form");
+      return say("Draft reset from the brand");
     }
-    setBusy({ label: `AI is writing the ${kits.find((k) => k.id === sel.kit)!.label.toLowerCase()}…` });
+    setBusy(`Rewriting the ${kitNoun[sel.kit]}…`);
     try {
       const r = await ai<{ content: unknown }>({ action: "copy", kit: sel.kit, brand: textBrand(brand) });
       patch({ [sel.kit]: applyKit(sel.kit, r.content, p)[sel.kit] } as Partial<Project>);
       if (sel.kit === "deck") setSel({ kit: "deck", i: 0 });
       say("Rewritten");
     } catch (e) {
-      say(aiError(e), "err");
+      say(errText(e), "err");
     } finally {
       setBusy(null);
     }
@@ -344,7 +363,7 @@ export function ToolkitStudio() {
   const revise = async (scope: "page" | "kit") => {
     if (!instruction.trim()) return say("Tell the AI what to change", "err");
     const slide = sel.kit === "deck" && scope === "page";
-    setBusy({ label: "AI is revising…" });
+    setBusy("Revising…");
     try {
       const r = await ai<{ content: unknown }>({
         action: "revise",
@@ -358,53 +377,73 @@ export function ToolkitStudio() {
       setInstruction("");
       say("Revised");
     } catch (e) {
-      say(aiError(e), "err");
+      say(errText(e), "err");
     } finally {
       setBusy(null);
     }
   };
 
-  /* ─────────── panels ─────────── */
+  /* ─────────── start screen ─────────── */
+  if (view === "start")
+    return (
+      <>
+        <Start
+          status={status}
+          run={run}
+          language={language}
+          onLanguage={setLanguage}
+          notes={notes}
+          onNotes={setNotes}
+          onPdf={(file) => build({ kind: "pdf", file })}
+          onWebsite={(url) => build({ kind: "website", url })}
+          onBrief={(text) => build({ kind: "describe", text })}
+          onRetry={() => lastSource && build(lastSource)}
+          onReset={() => setRun(null)}
+          onSample={() => enter(newProject(normalizeBrand({ ...sampleBrands[0], language })))}
+          onOpenFile={openFile}
+          onUnlock={(pass) => {
+            setPass(pass);
+            refreshStatus();
+          }}
+          onBack={hasKit ? () => setView("studio") : undefined}
+        />
+        {notice && <Toast notice={notice} />}
+      </>
+    );
+
+  /* ─────────── studio ─────────── */
   const gapsOn = (kit: KitId, idx: number) => gapList.filter((g) => g.kit === kit && g.page === idx).length;
   const kitGaps = (kit: KitId) => gapList.filter((g) => g.kit === kit).length;
+  const kitLabel = kits.find((k) => k.id === sel.kit)!;
 
   const left = (
     <>
-      <Section title="Source" index="01">
-        <Segmented
-          full
-          size="sm"
-          value={source}
-          onChange={setSource}
-          options={[
-            { value: "website", label: "Website" },
-            { value: "pdf", label: "Brand book" },
-            { value: "describe", label: "Describe" },
-          ]}
-        />
-        {source === "website" && <Field label="Website" value={url} onChange={setUrl} placeholder="company.com" max={300} />}
-        {source === "pdf" && (
-          <div className="flex items-center gap-2 py-1">
-            <Button size="sm" variant="secondary" icon="upload" onClick={() => pdfInput.current?.click()}>
-              Choose PDF
-            </Button>
-            <Meta className="min-w-0 truncate">{pdf ? pdf.name : "Read in your browser"}</Meta>
-            <input ref={pdfInput} type="file" accept="application/pdf" hidden onChange={(e) => setPdf(e.target.files?.[0] ?? null)} />
+      {/* brand at a glance */}
+      <div className="flex flex-col gap-3 border-b border-line px-4 py-4">
+        <div className="flex items-center gap-3">
+          <button type="button" onClick={() => logoInput.current?.click()} title="Change logo" className="flex h-12 w-12 shrink-0 items-center justify-center border border-line bg-bg hover:border-ink">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {brand.logo ? <img src={brand.logo} alt="" className="max-h-10 max-w-10 object-contain" /> : <span className="font-mono text-[13px]">{brand.mark}</span>}
+          </button>
+          <div className="flex min-w-0 flex-col">
+            <span className="text-title truncate text-[16px]">{brand.name}</span>
+            <span className="truncate text-[12px] text-muted">{brand.tagline || brand.industry || "—"}</span>
           </div>
-        )}
-        {source === "describe" && <Field label="Brief" rows={5} max={4000} value={brief} onChange={setBrief} placeholder="What the company does, for whom, what makes it different, any facts you want used…" />}
-        <div className="flex gap-1.5 pt-1">
-          <Button variant="primary" size="sm" icon="sparkles" className="flex-1" disabled={!!busy} onClick={() => build(true)}>
-            Build kits
-          </Button>
-          <Button variant="secondary" size="sm" disabled={!!busy} onClick={() => build(false)} title="Update the brand only; keep the copy">
-            Brand only
-          </Button>
         </div>
-        <Meta className="pt-1 normal-case tracking-normal">{aiOn ? "AI reads the source, sets up the brand and writes all four kits. Missing facts become gaps to fill in." : "AI is off: the source sets colours, fonts and logo; copy is drafted from the brand form with gaps for every fact."}</Meta>
-      </Section>
+        <div className="flex gap-1">
+          {(["primary", "secondary", "accent", "ink", "paper"] as const).map((k) => (
+            <label key={k} title={`${k} ${brand.colors[k]}`} className="relative h-7 flex-1 cursor-pointer border border-ink/15" style={{ background: brand.colors[k] }}>
+              <input type="color" value={brand.colors[k]} onChange={(e) => setColor(k, e.target.value.toUpperCase())} aria-label={`${k} colour`} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+            </label>
+          ))}
+        </div>
+        <Meta>
+          {brand.fonts.heading} / {brand.fonts.body} · {brand.language === "Vietnamese" ? "Tiếng Việt" : "English"}
+        </Meta>
+        <input ref={logoInput} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden onChange={(e) => uploadLogo(e.target.files?.[0])} />
+      </div>
 
-      <Section title="Identity" index="02">
+      <Section title="Identity" defaultOpen={false}>
         <Field label="Name" value={brand.name} onChange={(v) => setBrand({ name: v })} max={60} />
         <Field label="Tagline" value={brand.tagline} onChange={(v) => setBrand({ tagline: v })} max={140} />
         <Field label="What it does" rows={3} value={brand.description} onChange={(v) => setBrand({ description: v })} max={900} />
@@ -429,55 +468,17 @@ export function ToolkitStudio() {
         </div>
       </Section>
 
-      <Section title="Facts" index="03">
-        <Field label="Facts the AI may use" hint="metrics, team, dates" rows={5} max={6000} value={brand.notes} onChange={(v) => setBrand({ notes: v })} placeholder={"e.g.\n40 pilot customers\nFounded 2025 in Hà Nội\nCEO: …"} />
-        <Meta className="normal-case tracking-normal">The AI never invents numbers or names. Anything not written here becomes a [[gap]].</Meta>
+      <Section title="Facts for the AI" defaultOpen={false}>
+        <Field label="Metrics, team, dates…" rows={6} max={6000} value={brand.notes} onChange={(v) => setBrand({ notes: v })} placeholder={"40 pilot customers\nFounded 2025\nCEO: …"} />
+        <Meta className="normal-case tracking-normal">The AI only uses facts written here or found in the source. Then ask it to rewrite.</Meta>
       </Section>
 
-      <Section title="Logo & image" index="04">
-        <div className="flex items-center gap-2 py-1">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center border border-line bg-bg">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            {brand.logo ? <img src={brand.logo} alt="" className="max-h-10 max-w-10 object-contain" /> : <span className="font-mono text-[13px]">{brand.mark}</span>}
-          </span>
-          <div className="flex flex-1 flex-wrap gap-1">
-            <Button size="sm" variant="secondary" icon="upload" onClick={() => logoInput.current?.click()}>
-              Logo
-            </Button>
-            {brand.logo && (
-              <Button size="sm" variant="ghost" onClick={() => setBrand({ logo: null, logoLum: null })}>
-                Remove
-              </Button>
-            )}
-          </div>
-          <input ref={logoInput} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden onChange={(e) => uploadLogo(e.target.files?.[0])} />
-        </div>
-        <div className="flex items-center gap-2 py-1">
-          <span className="block h-12 w-12 shrink-0 border border-line bg-bg bg-cover bg-center" style={brand.image ? { backgroundImage: `url(${brand.image})` } : undefined} />
-          <div className="flex flex-1 flex-wrap gap-1">
-            <Button size="sm" variant="secondary" icon="upload" onClick={() => imageInput.current?.click()}>
-              Image
-            </Button>
-            {brand.image && (
-              <Button size="sm" variant="ghost" onClick={() => setBrand({ image: null })}>
-                Remove
-              </Button>
-            )}
-          </div>
-          <input ref={imageInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => uploadImage(e.target.files?.[0])} />
-        </div>
-        <Field label="Monogram" hint="used without a logo" value={brand.mark} onChange={(v) => setBrand({ mark: v.slice(0, 3) })} max={3} />
-      </Section>
-
-      <Section title="Colours" index="05">
+      <Section title="Look" defaultOpen={false}>
         <div className="grid grid-cols-2 gap-1.5 py-1">
           {(["primary", "secondary", "accent", "ink", "paper"] as const).map((k) => (
             <ColorField key={k} label={k} value={brand.colors[k]} onChange={(v) => setColor(k, v)} />
           ))}
         </div>
-      </Section>
-
-      <Section title="Type" index="06">
         <div className="flex items-center justify-between gap-2 py-1">
           <span className="mono-label">Headings</span>
           <Select value={brand.fonts.heading} onChange={(v) => setBrand({ fonts: { ...brand.fonts, heading: v } })} options={kitFonts.map((f) => ({ value: f.name, label: f.name, meta: f.style }))} width={170} />
@@ -487,117 +488,75 @@ export function ToolkitStudio() {
           <Select value={brand.fonts.body} onChange={(v) => setBrand({ fonts: { ...brand.fonts, body: v } })} options={kitFonts.map((f) => ({ value: f.name, label: f.name, meta: f.style }))} width={170} />
         </div>
         <SliderRow label="Corner radius" value={brand.radius} min={0} max={32} unit="px" onChange={(v) => setBrand({ radius: v })} />
+        <div className="flex flex-wrap items-center gap-1.5 py-1">
+          <Button size="sm" variant="secondary" icon="upload" onClick={() => logoInput.current?.click()}>
+            Logo
+          </Button>
+          {brand.logo && (
+            <Button size="sm" variant="ghost" onClick={() => setBrand({ logo: null, logoLum: null })}>
+              Remove logo
+            </Button>
+          )}
+          <Button size="sm" variant="secondary" icon="upload" onClick={() => imageInput.current?.click()}>
+            Image
+          </Button>
+          {brand.image && (
+            <Button size="sm" variant="ghost" onClick={() => setBrand({ image: null })}>
+              Remove image
+            </Button>
+          )}
+          <input ref={imageInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => uploadImage(e.target.files?.[0])} />
+        </div>
+        <Field label="Monogram" hint="used without a logo" value={brand.mark} onChange={(v) => setBrand({ mark: v.slice(0, 3) })} max={3} />
       </Section>
 
-      <Section title="Project" index="07" defaultOpen={false}>
-        <span className="mono-label pt-1">Sample brands</span>
-        <div className="grid grid-cols-2 gap-1.5 py-1">
-          {sampleBrands.map((s) => (
-            <Button
-              key={s.name}
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                patch(newProject(s));
-                setSel({ kit: "deck", i: 0 });
-              }}
-            >
-              {s.name}
-            </Button>
-          ))}
-        </div>
-        <div className="flex flex-wrap gap-1.5 py-1">
-          <Button size="sm" variant="secondary" icon="upload" onClick={() => jsonInput.current?.click()}>
-            Open brand file
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              patch(newProject(normalizeBrand({})));
-              setSel({ kit: "deck", i: 0 });
-            }}
-          >
-            Blank
-          </Button>
-          <input ref={jsonInput} type="file" accept="application/json,.json" hidden onChange={(e) => importJson(e.target.files?.[0])} />
-        </div>
-      </Section>
-
-      <Section title="AI" index="08">
-        <div className="flex items-center justify-between py-1">
-          <Meta className="text-ink">{status == null ? "Checking…" : status.enabled ? (status.ok ? "Connected" : "Locked") : "Not configured"}</Meta>
-          {status?.model && <Meta>{status.model}</Meta>}
-        </div>
-        {status?.locked && !status.ok && (
-          <div className="flex gap-1.5 py-1">
-            <input type="password" value={pass} onChange={(e) => setPassInput(e.target.value)} placeholder="Toolkit password" aria-label="Toolkit password" className="h-8 min-w-0 flex-1 border border-line bg-surface px-2 text-[13px] outline-none focus:border-ink" />
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                setPass(pass);
-                setPassInput("");
-                refreshStatus();
-              }}
-            >
-              Unlock
-            </Button>
-          </div>
-        )}
-        {status && !status.enabled && <Meta className="normal-case tracking-normal">Add ANTHROPIC_API_KEY to the deployment’s environment to turn on writing and revising. Everything else works without it.</Meta>}
-      </Section>
+      <div className="px-4 py-4">
+        <Button variant="secondary" icon="plus" className="w-full" onClick={() => setView("start")}>
+          New kit from a brand book
+        </Button>
+      </div>
     </>
   );
 
-  /* right panel: the selected page */
   const deckEditor = () => {
     const s = p.deck[i];
     if (!s) return null;
     const shape = itemShapes[s.type];
     return (
-      <>
-        <Section title={`Slide ${pad(i + 1)}`} index={`/${pad(p.deck.length)}`}>
-          <div className="flex items-center justify-between gap-2 py-1">
-            <span className="mono-label">Layout</span>
-            <Select value={s.type} onChange={(v) => setSlide(i, { type: v })} options={slideTypes.map((t) => ({ value: t, label: slideTypeLabels[t] }))} width={170} />
-          </div>
-          <div className="flex items-center justify-between gap-2 py-1">
-            <span className="mono-label">Tone</span>
-            <Segmented
-              size="sm"
-              value={s.tone}
-              onChange={(v: Tone) => setSlide(i, { tone: v })}
-              options={[
-                { value: "light", label: "Light" },
-                { value: "dark", label: "Dark" },
-                { value: "brand", label: "Brand" },
-              ]}
-            />
-          </div>
-          <div className="flex flex-wrap gap-1 py-1">
-            <Button size="sm" variant="ghost" disabled={!i} onClick={() => moveSlide(i, i - 1)}>
-              ← Move
-            </Button>
-            <Button size="sm" variant="ghost" disabled={i >= p.deck.length - 1} onClick={() => moveSlide(i, i + 1)}>
-              Move →
-            </Button>
-            <Button size="sm" variant="ghost" onClick={duplicateSlide}>
-              Duplicate
-            </Button>
-            <Button size="sm" variant="ghost" disabled={p.deck.length <= 1} onClick={removeSlide}>
-              Delete
-            </Button>
-          </div>
-        </Section>
-        <Section title="Copy" index="B1">
-          <Field label="Eyebrow" value={s.eyebrow} onChange={(v) => setSlide(i, { eyebrow: v })} max={60} />
-          <Field label={s.type === "quote" ? "Quote" : "Title"} rows={2} value={s.title} onChange={(v) => setSlide(i, { title: v })} max={160} />
-          {s.type !== "quote" && <Field label="Body" rows={3} value={s.body} onChange={(v) => setSlide(i, { body: v })} max={600} />}
-          <Field label={noteLabel[s.type] ?? "Speaker note"} value={s.note} onChange={(v) => setSlide(i, { note: v })} max={160} />
-          {shape && <ItemsEditor title={shape.title} shape={shape.shape} max={shape.max} items={s.items} onChange={(v) => setSlide(i, { items: v })} />}
-        </Section>
-      </>
+      <Section title={`Edit slide ${pad(i + 1)}`} index={`/${pad(p.deck.length)}`}>
+        <div className="flex items-center gap-1.5 py-1">
+          <Select value={s.type} onChange={(v) => setSlide(i, { type: v })} options={slideTypes.map((t) => ({ value: t, label: slideTypeLabels[t] }))} width={130} />
+          <Segmented
+            size="sm"
+            value={s.tone}
+            onChange={(v: Tone) => setSlide(i, { tone: v })}
+            options={[
+              { value: "light", label: "Light" },
+              { value: "dark", label: "Dark" },
+              { value: "brand", label: "Brand" },
+            ]}
+          />
+        </div>
+        <div className="flex items-center gap-0.5 pb-1">
+          <Button size="sm" variant="ghost" disabled={!i} onClick={() => moveSlide(i, i - 1)} title="Move earlier">
+            ←
+          </Button>
+          <Button size="sm" variant="ghost" disabled={i >= p.deck.length - 1} onClick={() => moveSlide(i, i + 1)} title="Move later">
+            →
+          </Button>
+          <Button size="sm" variant="ghost" onClick={duplicateSlide}>
+            Duplicate
+          </Button>
+          <Button size="sm" variant="ghost" disabled={p.deck.length <= 1} onClick={removeSlide}>
+            Delete
+          </Button>
+        </div>
+        <Field label="Eyebrow" value={s.eyebrow} onChange={(v) => setSlide(i, { eyebrow: v })} max={60} />
+        <Field label={s.type === "quote" ? "Quote" : "Title"} rows={2} value={s.title} onChange={(v) => setSlide(i, { title: v })} max={160} />
+        {s.type !== "quote" && <Field label="Body" rows={3} value={s.body} onChange={(v) => setSlide(i, { body: v })} max={600} />}
+        <Field label={noteLabel[s.type] ?? "Speaker note"} value={s.note} onChange={(v) => setSlide(i, { note: v })} max={160} />
+        {shape && <ItemsEditor title={shape.title} shape={shape.shape} max={shape.max} items={s.items} onChange={(v) => setSlide(i, { items: v })} />}
+      </Section>
     );
   };
 
@@ -608,7 +567,7 @@ export function ToolkitStudio() {
     if (sel.kit === "onePager") {
       const d = p.onePager;
       return (
-        <Section title="One-pager" index="B1">
+        <Section title="Edit one-pager">
           <Field label="Eyebrow" value={d.eyebrow} onChange={(v) => setOne({ eyebrow: v })} max={60} />
           <Field label="Headline" rows={2} value={d.headline} onChange={(v) => setOne({ headline: v })} max={140} />
           <Field label="Summary" rows={3} value={d.summary} onChange={(v) => setOne({ summary: v })} max={500} />
@@ -628,7 +587,7 @@ export function ToolkitStudio() {
     if (sel.kit === "comingSoon") {
       const d = p.comingSoon;
       return (
-        <Section title="Coming soon" index="B1">
+        <Section title="Edit coming soon">
           <Field label="Eyebrow" value={d.eyebrow} onChange={(v) => setCs({ eyebrow: v })} max={60} />
           <Field label="Headline" rows={2} value={d.headline} onChange={(v) => setCs({ headline: v })} max={120} />
           <Field label="Sub-line" rows={3} value={d.sub} onChange={(v) => setCs({ sub: v })} max={260} />
@@ -643,53 +602,69 @@ export function ToolkitStudio() {
     }
     const li = p.linkedin;
     const post = i === 4 || i === 7 ? "announce" : i === 5 ? "stat" : i === 6 ? "quote" : null;
-    return (
-      <>
-        <Section title="Banners" index="B1" defaultOpen={i <= 1 || i === 8}>
-          <Field label="Headline" rows={2} value={li.headline} onChange={(v) => setLi({ headline: v })} max={100} />
-          <Field label="Tagline" value={li.tagline} onChange={(v) => setLi({ tagline: v })} max={140} />
-          {(i === 2 || i === 3) && <Meta className="normal-case tracking-normal">Avatars use the logo and monogram from the Brand panel.</Meta>}
+    if (post)
+      return (
+        <Section title={`Edit post · ${post}`}>
+          <Field label={post === "quote" ? "Quote" : "Title"} rows={2} value={li[post].title} onChange={(v) => setPost(post, { title: v })} max={140} />
+          {post === "stat" && <Field label="Number" value={li.stat.value} onChange={(v) => setPost("stat", { value: v })} max={40} />}
+          <Field label={post === "quote" ? "Attribution" : "Supporting line"} rows={2} value={li[post].body} onChange={(v) => setPost(post, { body: v })} max={300} />
+          <Field label="Caption" hint={`${li[post].caption.length}/1300`} rows={6} value={li[post].caption} onChange={(v) => setPost(post, { caption: v })} max={1300} />
+          <Button size="sm" variant="secondary" onClick={() => navigator.clipboard?.writeText(li[post].caption.replace(/\[\[([^\]]+)\]\]/g, "$1")).then(() => say("Caption copied"))}>
+            Copy caption
+          </Button>
         </Section>
-        {post && (
-          <Section title={`Post · ${post}`} index="B2">
-            <Field label={post === "quote" ? "Quote" : "Title"} rows={2} value={li[post].title} onChange={(v) => setPost(post, { title: v })} max={140} />
-            {post === "stat" && <Field label="Number" value={li.stat.value} onChange={(v) => setPost("stat", { value: v })} max={40} />}
-            <Field label={post === "quote" ? "Attribution" : "Supporting line"} rows={2} value={li[post].body} onChange={(v) => setPost(post, { body: v })} max={300} />
-            <Field label="Caption" hint={`${li[post].caption.length}/1300`} rows={6} value={li[post].caption} onChange={(v) => setPost(post, { caption: v })} max={1300} />
-            <Button size="sm" variant="secondary" onClick={() => navigator.clipboard?.writeText(li[post].caption.replace(/\[\[([^\]]+)\]\]/g, "$1")).then(() => say("Caption copied"))}>
-              Copy caption
-            </Button>
-          </Section>
-        )}
-      </>
+      );
+    return (
+      <Section title="Edit banners">
+        <Field label="Headline" rows={2} value={li.headline} onChange={(v) => setLi({ headline: v })} max={100} />
+        <Field label="Tagline" value={li.tagline} onChange={(v) => setLi({ tagline: v })} max={140} />
+        {(i === 2 || i === 3) && <Meta className="normal-case tracking-normal">Avatars use the logo and monogram from the brand.</Meta>}
+      </Section>
     );
   };
 
-  const kitLabel = kits.find((k) => k.id === sel.kit)!;
   const right = (
     <>
-      <Section title="AI" index="B0">
-        <Button size="sm" variant="secondary" icon="sparkles" disabled={!!busy} onClick={writeKit} className="w-full">
-          {aiOn ? `Rewrite the ${kitLabel.short.toLowerCase()}` : `Reset ${kitLabel.short.toLowerCase()} draft`}
-        </Button>
-        {aiOn && (
+      <div className="flex flex-col gap-2 border-b border-line px-4 py-4">
+        <span className="mono-label-lg text-ink">Ask AI</span>
+        {aiOn ? (
           <>
-            <Field label="Ask for a change" rows={3} max={2000} value={instruction} onChange={setInstruction} placeholder={sel.kit === "deck" ? "e.g. Make this a team slide · Shorter title · Turn the points into a 3-step process" : "e.g. Warmer tone · Focus on security · Shorter headline"} />
+            <textarea
+              rows={3}
+              maxLength={2000}
+              value={instruction}
+              onChange={(e) => setInstruction(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) revise(sel.kit === "deck" ? "page" : "kit");
+              }}
+              placeholder={sel.kit === "deck" ? "Make this a team slide · shorter title · turn it into 3 steps…" : "Warmer tone · focus on security · shorter headline…"}
+              className="w-full resize-y border border-line bg-surface px-2 py-1.5 text-[13px] leading-snug outline-none placeholder:text-muted focus:border-ink"
+            />
             <div className="flex gap-1.5">
               {sel.kit === "deck" && (
                 <Button size="sm" variant="primary" className="flex-1" disabled={!!busy} onClick={() => revise("page")}>
-                  Revise slide
+                  This slide
                 </Button>
               )}
               <Button size="sm" variant={sel.kit === "deck" ? "secondary" : "primary"} className="flex-1" disabled={!!busy} onClick={() => revise("kit")}>
-                Revise {sel.kit === "deck" ? "deck" : kitLabel.short.toLowerCase()}
+                {sel.kit === "deck" ? "Whole deck" : `Whole ${kitNoun[sel.kit]}`}
               </Button>
             </div>
+            <button type="button" disabled={!!busy} onClick={writeKit} className="self-start text-[12px] text-muted underline decoration-line underline-offset-4 hover:text-ink">
+              Rewrite the {kitNoun[sel.kit]} from scratch
+            </button>
+          </>
+        ) : (
+          <>
+            <Meta className="normal-case tracking-normal">{status?.locked && status.enabled ? "AI is locked — unlock it on the start screen." : "AI isn’t configured on this deployment."}</Meta>
+            <Button size="sm" variant="secondary" onClick={writeKit}>
+              Reset the {kitNoun[sel.kit]} draft
+            </Button>
           </>
         )}
-      </Section>
-      {kitEditor()}
+      </div>
       <GapsSection gaps={gapList} show={showGaps} onShow={setShowGaps} onGo={(g) => go(g.kit, g.page)} />
+      {kitEditor()}
     </>
   );
 
@@ -716,7 +691,23 @@ export function ToolkitStudio() {
   );
 
   return (
-    <div className="relative h-full">
+    <div
+      className="relative h-full"
+      onDragOver={(e) => {
+        if (Array.from(e.dataTransfer.types).includes("Files")) {
+          e.preventDefault();
+          setDropOver(true);
+        }
+      }}
+      onDragLeave={(e) => e.currentTarget === e.target && setDropOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDropOver(false);
+        const f = e.dataTransfer.files?.[0];
+        if (f && (f.type === "application/pdf" || /\.pdf$/i.test(f.name))) build({ kind: "pdf", file: f });
+        else if (f && /\.json$/i.test(f.name)) openFile(f);
+      }}
+    >
       <GapsCtx.Provider value={showGaps}>
         <Shell
           tool={TOOL}
@@ -740,14 +731,7 @@ export function ToolkitStudio() {
               {busy && (
                 <span className="flex items-center gap-2">
                   <span className="h-[6px] w-[6px] animate-pulse bg-accent" />
-                  <Meta className="text-ink">{busy.label}</Meta>
-                  {busy.kits &&
-                    kits.map((k) => (
-                      <Tag key={k.id} tone={busy.kits?.[k.id] === "ok" ? "ink" : "outline"}>
-                        {k.short}
-                        {busy.kits?.[k.id] === "err" ? " ×" : busy.kits?.[k.id] === "ok" ? " ✓" : "…"}
-                      </Tag>
-                    ))}
+                  <Meta className="text-ink">{busy}</Meta>
                 </span>
               )}
             </div>
@@ -759,11 +743,20 @@ export function ToolkitStudio() {
           <ExportKit open={exporting} onClose={() => setExporting(false)} project={p} kit={sel.kit} gapCount={gapList.length} />
         </Shell>
       </GapsCtx.Provider>
-      {notice && (
-        <div role="status" className={cn("pointer-events-none fixed bottom-14 left-1/2 z-50 max-w-[70vw] -translate-x-1/2 border px-3 py-2 font-mono text-[11px] tracking-label uppercase", notice.tone === "err" ? "border-accent bg-surface text-accent" : "border-ink bg-ink text-on-ink")}>
-          {notice.text}
+      {dropOver && (
+        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-ink/20">
+          <span className="border border-ink bg-surface px-4 py-3 font-mono text-[12px] tracking-label uppercase">Drop a brand book to build a new kit</span>
         </div>
       )}
+      {notice && <Toast notice={notice} />}
+    </div>
+  );
+}
+
+function Toast({ notice }: { notice: { text: string; tone: "ok" | "err" } }) {
+  return (
+    <div role="status" className={cn("pointer-events-none fixed bottom-14 left-1/2 z-50 max-w-[70vw] -translate-x-1/2 border px-3 py-2 font-mono text-[11px] tracking-label uppercase", notice.tone === "err" ? "border-accent bg-surface text-accent" : "border-ink bg-ink text-on-ink")}>
+      {notice.text}
     </div>
   );
 }
@@ -784,8 +777,8 @@ function GapsSection({ gaps, show, onShow, onGo }: { gaps: Gap[]; show: boolean;
       {gaps.length === 0 ? (
         <Meta className="py-1 normal-case tracking-normal">Nothing left to fill in.</Meta>
       ) : (
-        <ul className="flex flex-col py-1">
-          {gaps.slice(0, 80).map((g, k) => (
+        <ul className="flex max-h-[176px] flex-col overflow-y-auto py-1">
+          {gaps.map((g, k) => (
             <li key={k}>
               <button type="button" onClick={() => onGo(g)} className="flex w-full items-baseline gap-2 border-b border-line py-1 text-left hover:bg-subtle">
                 <Meta className="w-[86px] shrink-0">
@@ -798,7 +791,7 @@ function GapsSection({ gaps, show, onShow, onGo }: { gaps: Gap[]; show: boolean;
           ))}
         </ul>
       )}
-      <Meta className="normal-case tracking-normal">Write the real fact in place of each [[gap]] in the fields above, or add it under Facts and ask the AI to revise.</Meta>
     </Section>
   );
 }
+
